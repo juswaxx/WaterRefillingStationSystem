@@ -1,0 +1,72 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:clipToPadding="false">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="16dp">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:background="@drawable/wr_hero_background" android:clipToOutline="true">
+            <ImageView android:layout_width="240dp" android:layout_height="112dp"
+                android:layout_gravity="bottom|end" android:src="@drawable/wr_hero_wave"
+                android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:padding="20dp">
+                <TextView android:id="@+id/dashboard_date" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/wr_surface" />
+                <TextView android:id="@+id/greeting" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                    android:textSize="29sp" android:fontFamily="sans-serif-medium" android:textColor="@color/wr_surface" />
+            </LinearLayout>
+        </FrameLayout>
+        <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/dashboard_progress"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:indeterminate="true" />
+        <TextView android:id="@+id/dashboard_message" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:accessibilityLiveRegion="polite" android:text="Some live data is unavailable. Check your connection or retry."
+            android:textColor="@color/wr_muted" android:visibility="gone" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/retry_dashboard"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/retry" android:visibility="gone" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/quick_actions" android:layout_marginTop="16dp"
+            android:textAppearance="@style/TextAppearance.WaterRefill.Title" android:textSize="18sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:layout_marginTop="4dp">
+            <com.google.android.material.button.MaterialButton android:id="@+id/quick_primary"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp" android:minHeight="50dp" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/quick_secondary"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp" android:layout_weight="1" android:minHeight="50dp"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/metrics" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="vertical" />
+
+        <LinearLayout android:id="@+id/stock_section" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:layout_marginTop="8dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/low_stock_title" android:textAppearance="@style/TextAppearance.WaterRefill.Title"
+                android:textSize="18sp" />
+            <com.google.android.material.card.MaterialCardView android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                app:cardBackgroundColor="@color/wr_warning_bg">
+                <LinearLayout android:id="@+id/stock_list" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical" />
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+
+        <TextView android:id="@+id/recent_heading" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="16dp"
+            android:text="@string/recent_transactions" android:textAppearance="@style/TextAppearance.WaterRefill.Title"
+            android:textSize="18sp" />
+        <com.google.android.material.card.MaterialCardView android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="6dp">
+            <LinearLayout android:id="@+id/recent_list" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical" />
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+</ScrollView>

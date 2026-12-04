@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/wr_background" android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center" android:orientation="vertical" android:padding="20dp">
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:orientation="vertical" app:layout_constraintWidth_max="500dp"
+                app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent">
+
+                <FrameLayout
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:background="@drawable/wr_hero_background" android:clipToOutline="true">
+                    <ImageView
+                        android:layout_width="240dp" android:layout_height="112dp"
+                        android:layout_gravity="bottom|end" android:src="@drawable/wr_hero_wave"
+                        android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <LinearLayout
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:padding="24dp">
+                        <ImageView
+                            android:layout_width="60dp" android:layout_height="60dp"
+                            android:src="@drawable/wr_app_icon" android:importantForAccessibility="no" />
+                        <TextView
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp" android:fontFamily="sans-serif-medium"
+                            android:text="@string/app_name" android:textSize="36sp" android:textColor="@color/wr_surface" />
+                        <TextView
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp" android:text="@string/app_subtitle"
+                            android:textColor="@color/wr_surface" android:textSize="15sp" />
+                    </LinearLayout>
+                </FrameLayout>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp">
+                    <LinearLayout
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:padding="20dp">
+
+                        <LinearLayout android:id="@+id/form"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:orientation="vertical">
+                            <TextView
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:textAppearance="@style/TextAppearance.WaterRefill.Title"
+                                android:text="@string/login_title" />
+                            <TextView
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp" android:textColor="@color/wr_muted"
+                                android:text="@string/login_description" />
+                            <com.google.android.material.textfield.TextInputLayout android:id="@+id/email_field"
+                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:layout_marginTop="20dp" android:hint="@string/email_address">
+                                <com.google.android.material.textfield.TextInputEditText android:id="@+id/email"
+                                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                                    android:autofillHints="username" android:inputType="textEmailAddress"
+                                    android:imeOptions="actionNext" android:maxLines="1" />
+                            </com.google.android.material.textfield.TextInputLayout>
+                            <com.google.android.material.textfield.TextInputLayout android:id="@+id/password_field"
+                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp" android:hint="@string/password"
+                                app:endIconMode="password_toggle">
+                                <com.google.android.material.textfield.TextInputEditText android:id="@+id/password"
+                                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                                    android:autofillHints="password" android:inputType="textPassword"
+                                    android:saveEnabled="false"
+                                    android:imeOptions="actionDone" android:maxLines="1" />
+                            </com.google.android.material.textfield.TextInputLayout>
+                            <com.google.android.material.button.MaterialButton android:id="@+id/forgot"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                                android:layout_gravity="end" android:text="@string/forgot_password" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/sign_in"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:minHeight="54dp" android:text="@string/sign_in" />
+                            <com.google.android.material.progressindicator.LinearProgressIndicator
+                                android:id="@+id/progress" android:layout_width="match_parent"
+                                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                                android:indeterminate="true" android:visibility="gone" />
+                        </LinearLayout>
+
+                        <TextView android:id="@+id/message"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp" android:accessibilityLiveRegion="polite"
+                            android:textAppearance="@style/TextAppearance.WaterRefill.Body"
+                            android:textColor="@color/wr_dark" android:visibility="gone" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+            </LinearLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </LinearLayout>
+</ScrollView>

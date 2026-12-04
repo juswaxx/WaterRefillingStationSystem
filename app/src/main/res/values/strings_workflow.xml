@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workflow_new_order">New order</string>
+    <string name="workflow_search">Search customer or order ID</string>
+    <string name="workflow_status">Status</string>
+    <string name="workflow_loading">Loading records</string>
+    <string name="workflow_order_type">Order type</string>
+    <string name="workflow_customer">Customer</string>
+    <string name="workflow_payment_method">Payment method</string>
+    <string name="workflow_products">Products</string>
+    <string name="workflow_notes">Additional notes</string>
+    <string name="workflow_quantity">Quantity</string>
+</resources>

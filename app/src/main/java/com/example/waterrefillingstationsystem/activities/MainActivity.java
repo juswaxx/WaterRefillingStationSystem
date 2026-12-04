@@ -1,0 +1,326 @@
+package com.example.waterrefillingstationsystem.activities;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.View;
+
+import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.fragment.app.Fragment;
+
+import com.example.waterrefillingstationsystem.R;
+import com.example.waterrefillingstationsystem.databinding.ActivityMainBinding;
+import com.example.waterrefillingstationsystem.fragments.CustomersFragment;
+import com.example.waterrefillingstationsystem.fragments.DashboardFragment;
+import com.example.waterrefillingstationsystem.fragments.DeliveriesFragment;
+import com.example.waterrefillingstationsystem.fragments.MoreFragment;
+import com.example.waterrefillingstationsystem.fragments.OrdersFragment;
+import com.example.waterrefillingstationsystem.fragments.ProductsFragment;
+import com.example.waterrefillingstationsystem.fragments.ReportsFragment;
+import com.example.waterrefillingstationsystem.fragments.UsersFragment;
+import com.example.waterrefillingstationsystem.models.UserProfile;
+import com.example.waterrefillingstationsystem.repositories.SessionRepository;
+import com.example.waterrefillingstationsystem.utils.Ui;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.firestore.MetadataChanges;
+import com.google.firebase.firestore.Source;
+
+public final class MainActivity extends AppCompatActivity {
+    private static final String DESTINATION = "destination";
+
+    private ActivityMainBinding binding;
+    private SessionRepository sessions;
+    private ListenerRegistration profileEvents;
+    private FirebaseAuth.AuthStateListener authEvents;
+    private UserProfile profile;
+    private String checkedUid;
+    private int sessionRequest;
+    private int destination = R.id.nav_dashboard;
+    private int displayedPage;
+    private boolean routingToLogin;
+    private boolean sessionReady;
+    private Fragment.SavedState restoredOrderState;
+    private String restoredOrderUid;
+    private String restoredOrderRole;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        // Protected fragments are recreated only after the server confirms this session.
+        super.onCreate(null);
+        EdgeToEdge.enable(this);
+        binding = ActivityMainBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
+        Ui.applyWindowInsets(binding.getRoot());
+        if (savedInstanceState != null) {
+            destination = savedInstanceState.getInt(DESTINATION, destination);
+            restoredOrderState = savedInstanceState.getParcelable("orderState");
+            restoredOrderUid = savedInstanceState.getString("orderUid");
+            restoredOrderRole = savedInstanceState.getString("orderRole");
+        }
+
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            returnToLogin();
+            return;
+        }
+        sessions = new SessionRepository();
+        authEvents = auth -> {
+            FirebaseUser current = auth.getCurrentUser();
+            if (current == null) {
+                returnToLogin();
+            } else if (checkedUid != null && !checkedUid.equals(current.getUid())) {
+                checkProfile();
+            }
+        };
+
+        binding.profileRetry.setOnClickListener(view -> checkProfile());
+        binding.profileSignOut.setOnClickListener(view -> confirmLogout());
+        binding.toolbar.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() != R.id.action_sign_out) return false;
+            confirmLogout();
+            return true;
+        });
+        binding.bottomNavigation.setOnItemSelectedListener(item -> navigate(item.getItemId()));
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (profile != null && destination != R.id.nav_dashboard) {
+                    navigate(destination == R.id.nav_reports || destination == R.id.nav_users
+                            || (destination == R.id.nav_deliveries && UserProfile.ADMIN.equals(role()))
+                            ? R.id.nav_more : R.id.nav_dashboard);
+                } else {
+                    finish();
+                }
+            }
+        });
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (sessions == null || routingToLogin) return;
+        sessions.auth().addAuthStateListener(authEvents);
+        checkProfile();
+    }
+
+    @Override
+    protected void onStop() {
+        sessionRequest++;
+        sessionReady = false;
+        removeProfileListener();
+        if (sessions != null) sessions.auth().removeAuthStateListener(authEvents);
+        super.onStop();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        state.putInt(DESTINATION, destination);
+        Fragment orderScreen = getSupportFragmentManager().findFragmentById(R.id.content);
+        if (profile != null && orderScreen instanceof OrdersFragment) {
+            state.putParcelable("orderState",
+                    getSupportFragmentManager().saveFragmentInstanceState(orderScreen));
+            state.putString("orderUid", uid());
+            state.putString("orderRole", role());
+        }
+        super.onSaveInstanceState(state);
+    }
+
+    public String role() { return profile == null ? "" : profile.role; }
+    public String uid() { return profile == null ? "" : profile.uid; }
+    public String profileName() { return profile == null ? "" : profile.name; }
+    public boolean isSessionReady() { return sessionReady; }
+
+    private void checkProfile() {
+        if (routingToLogin || getSupportFragmentManager().isStateSaved()) return;
+        FirebaseUser current = sessions.auth().getCurrentUser();
+        if (current == null) {
+            returnToLogin();
+            return;
+        }
+
+        removeProfileListener();
+        checkedUid = current.getUid();
+        int request = ++sessionRequest;
+        showGate(getString(R.string.profile_loading), true, false);
+        sessions.profile(checkedUid).get(Source.SERVER).addOnCompleteListener(task -> {
+            if (request != sessionRequest || isFinishing() || isDestroyed()) return;
+            if (!task.isSuccessful()) {
+                lock(Ui.error(task.getException(), getString(R.string.profile_failed)));
+                return;
+            }
+            applyProfile(UserProfile.authorized(task.getResult()));
+            if (profile == null) return;
+
+            // A live role change immediately rebuilds the navigation and discards the old screen.
+            profileEvents = sessions.profile(checkedUid).addSnapshotListener(MetadataChanges.INCLUDE,
+                    (snapshot, error) -> {
+                        if (request != sessionRequest || isFinishing()) return;
+                        if (error != null) {
+                            lock(Ui.error(error, getString(R.string.profile_failed)));
+                        } else if (snapshot != null && !snapshot.getMetadata().isFromCache()
+                                && !snapshot.getMetadata().hasPendingWrites()) {
+                            applyProfile(UserProfile.authorized(snapshot));
+                        }
+                    });
+        });
+    }
+
+    private void applyProfile(UserProfile next) {
+        if (next == null) {
+            lock(getString(R.string.profile_denied));
+            return;
+        }
+
+        boolean changed = profile == null || !profile.role.equals(next.role)
+                || !profile.uid.equals(next.uid);
+        profile = next;
+        if (changed) {
+            displayedPage = 0;
+            binding.bottomNavigation.getMenu().clear();
+            int menu;
+            switch (role()) {
+                case UserProfile.ADMIN: menu = R.menu.wr_admin_navigation; break;
+                case UserProfile.STAFF: menu = R.menu.wr_staff_navigation; break;
+                default: menu = R.menu.wr_delivery_navigation;
+            }
+            binding.bottomNavigation.inflateMenu(menu);
+        }
+        binding.accessGate.setVisibility(View.GONE);
+        binding.content.setVisibility(View.VISIBLE);
+        binding.bottomNavigation.setVisibility(View.VISIBLE);
+        binding.toolbar.setSubtitle(next.roleLabel());
+        boolean unlocked = !sessionReady || changed;
+        sessionReady = true;
+        navigate(isAllowed(destination) ? destination : R.id.nav_dashboard);
+        if (unlocked) getSupportFragmentManager().setFragmentResult("stationSessionReady", new Bundle());
+    }
+
+    private void lock(String message) {
+        showGate(message, false, true);
+        profile = null;
+        displayedPage = 0;
+        Fragment previous = getSupportFragmentManager().findFragmentById(R.id.content);
+        if (previous != null && !getSupportFragmentManager().isStateSaved()) {
+            getSupportFragmentManager().beginTransaction().remove(previous).commitNow();
+        }
+    }
+
+    private void showGate(String message, boolean loading, boolean retry) {
+        if (sessionReady) {
+            sessionReady = false;
+            getSupportFragmentManager().setFragmentResult("stationSessionLocked", new Bundle());
+        }
+        binding.toolbar.setTitle(R.string.app_name);
+        binding.toolbar.setSubtitle(null);
+        binding.content.setVisibility(View.GONE);
+        binding.bottomNavigation.setVisibility(View.GONE);
+        binding.accessGate.setVisibility(View.VISIBLE);
+        binding.profileProgress.setVisibility(loading ? View.VISIBLE : View.GONE);
+        binding.profileRetry.setVisibility(retry ? View.VISIBLE : View.GONE);
+        binding.profileSignOut.setVisibility(loading ? View.GONE : View.VISIBLE);
+        binding.profileMessage.setText(message);
+    }
+
+    private boolean isAllowed(int page) {
+        if (profile == null) return false;
+        if (page == R.id.nav_dashboard || page == R.id.nav_deliveries) return true;
+        if (UserProfile.DELIVERY.equals(role())) return false;
+        if (page == R.id.nav_orders || page == R.id.nav_customers || page == R.id.nav_products) return true;
+        return UserProfile.ADMIN.equals(role())
+                && (page == R.id.nav_reports || page == R.id.nav_users || page == R.id.nav_more);
+    }
+
+    public boolean navigate(int page) {
+        return navigate(page, false);
+    }
+
+    public void openNewOrder() {
+        navigate(R.id.nav_orders, true);
+    }
+
+    private boolean navigate(int page, boolean openCreate) {
+        if (!sessionReady || !isAllowed(page) || getSupportFragmentManager().isStateSaved()) return false;
+        destination = page;
+        if (displayedPage != page || openCreate) {
+            Fragment fragment;
+            if (page == R.id.nav_orders) {
+                fragment = new OrdersFragment();
+                if (openCreate) {
+                    Bundle arguments = new Bundle();
+                    arguments.putBoolean("openCreate", true);
+                    fragment.setArguments(arguments);
+                } else if (restoredOrderState != null && uid().equals(restoredOrderUid)
+                        && role().equals(restoredOrderRole)) {
+                    fragment.setInitialSavedState(restoredOrderState);
+                }
+            } else if (page == R.id.nav_customers) {
+                fragment = new CustomersFragment();
+            } else if (page == R.id.nav_products) {
+                fragment = new ProductsFragment();
+            } else if (page == R.id.nav_deliveries) {
+                fragment = new DeliveriesFragment();
+            } else if (page == R.id.nav_reports) {
+                fragment = new ReportsFragment();
+            } else if (page == R.id.nav_users) {
+                fragment = new UsersFragment();
+            } else if (page == R.id.nav_more) {
+                fragment = new MoreFragment();
+            } else {
+                fragment = new DashboardFragment();
+            }
+            restoredOrderState = null;
+            getSupportFragmentManager().beginTransaction()
+                    .setReorderingAllowed(true).replace(R.id.content, fragment).commitNow();
+            displayedPage = page;
+        }
+        binding.toolbar.setTitle(pageTitle(page));
+        int menuPage = binding.bottomNavigation.getMenu().findItem(page) == null ? R.id.nav_more : page;
+        if (binding.bottomNavigation.getMenu().findItem(menuPage) != null) {
+            binding.bottomNavigation.getMenu().findItem(menuPage).setChecked(true);
+        }
+        return true;
+    }
+
+    private int pageTitle(int page) {
+        if (page == R.id.nav_dashboard) return R.string.dashboard_title;
+        if (page == R.id.nav_orders) return R.string.nav_orders;
+        if (page == R.id.nav_customers) return R.string.nav_customers;
+        if (page == R.id.nav_products) return R.string.nav_products;
+        if (page == R.id.nav_deliveries) return R.string.nav_deliveries;
+        if (page == R.id.nav_reports) return R.string.nav_reports;
+        if (page == R.id.nav_users) return R.string.nav_users;
+        return R.string.nav_more;
+    }
+
+    private void confirmLogout() {
+        if (sessions == null) return;
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.sign_out)
+                .setMessage(R.string.logout_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.sign_out, (dialog, which) -> {
+                    sessions.auth().signOut();
+                    returnToLogin();
+                })
+                .show();
+    }
+
+    private void returnToLogin() {
+        if (routingToLogin || isFinishing()) return;
+        routingToLogin = true;
+        removeProfileListener();
+        startActivity(new Intent(this, LoginActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        finish();
+    }
+
+    private void removeProfileListener() {
+        if (profileEvents != null) {
+            profileEvents.remove();
+            profileEvents = null;
+        }
+    }
+}

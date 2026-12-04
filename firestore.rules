@@ -1,0 +1,411 @@
+rules_version = '2';
+
+// WaterRefill uses one station per Firebase project. All listed fields are required.
+// users/{uid}: name/email strings, role ADMIN|STAFF|DELIVERY, active boolean,
+//   createdAt (immutable) and updatedAt timestamps. The document ID is the Auth UID.
+// customers/{id}: name/phone/address strings, active boolean, createdAt (immutable), updatedAt.
+// products/{id}: name/description/containerSize strings, priceCents/quantity/lowStockThreshold
+//   integers, active boolean, lastStockLogId string, createdAt (immutable), updatedAt.
+// orders/{id}: immutable customerId/name/phone/address snapshot, items, totalCents,
+//   type, paymentMethod, notes, createdBy and createdAt; mutable paymentStatus, status,
+//   assignedTo and updatedAt. IDs, text and enums are strings; amounts are integer cents.
+//   Each of 1–3 items is {productId, productName, quantity, unitPriceCents}.
+// deliveries/{orderId}: assignedTo, status, customerName/Phone/Address, items, totalCents,
+//   paymentStatus, notes mirror the associated order. createdAt is immutable.
+// transactions/{orderId}: immutable sale with items, totalCents, customerName, paymentMethod
+//   and createdAt. A sale exists only when the order is both paid and completed.
+// inventory_logs/{eventId}: immutable productId, orderId (empty for a manual stock event),
+//   reason, actorUid, quantityBefore, quantityAfter, delta and createdAt. Stock counts are
+//   integers. Order-driven event IDs are orderId_productId_DEDUCTION or _RESTORATION.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function userPath(id) {
+      return /databases/$(database)/documents/users/$(id);
+    }
+
+    function customerPath(id) {
+      return /databases/$(database)/documents/customers/$(id);
+    }
+
+    function productPath(id) {
+      return /databases/$(database)/documents/products/$(id);
+    }
+
+    function orderPath(id) {
+      return /databases/$(database)/documents/orders/$(id);
+    }
+
+    function deliveryPath(id) {
+      return /databases/$(database)/documents/deliveries/$(id);
+    }
+
+    function salePath(id) {
+      return /databases/$(database)/documents/transactions/$(id);
+    }
+
+    function logPath(id) {
+      return /databases/$(database)/documents/inventory_logs/$(id);
+    }
+
+    function hasActiveRole(roles) {
+      let profile = get(userPath(request.auth.uid)).data;
+      return profile.active == true && profile.role in roles;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && hasActiveRole(['ADMIN']);
+    }
+
+    function isOperator() {
+      return isAuthenticated() && hasActiveRole(['ADMIN', 'STAFF']);
+    }
+
+    function isCourier() {
+      return isAuthenticated() && hasActiveRole(['DELIVERY']);
+    }
+
+    function hasFields(data, fields) {
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields);
+    }
+
+    function textBetween(value, min, max) {
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+
+    function intBetween(value, min, max) {
+      return value is int && value >= min && value <= max;
+    }
+
+    function isId(value) {
+      return value is string && value.matches('^[A-Za-z0-9_-]{1,128}$');
+    }
+
+    function isLogId(value) {
+      return value is string && value.matches('^[A-Za-z0-9_-]{1,300}$');
+    }
+
+    function isPhone(value) {
+      return textBetween(value, 7, 25) &&
+        value.matches('^[+]?(?:[() .-]*[0-9]){7,15}[() .-]*$');
+    }
+
+    function isEmail(value) {
+      return textBetween(value, 3, 254) &&
+        value.matches('^[^@\\s]+@[^@\\s]+[.][^@\\s]+$');
+    }
+
+    function isEventTimestamp(data) {
+      return data.createdAt is timestamp && data.updatedAt is timestamp &&
+        data.createdAt <= data.updatedAt && data.updatedAt == request.time;
+    }
+
+    function changedOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function uidNotModified(field) {
+      return request.resource.data[field] == resource.data[field];
+    }
+
+    function isValidUser(d) {
+      return hasFields(d, ['name', 'email', 'role', 'active', 'createdAt', 'updatedAt']) &&
+        textBetween(d.name, 2, 100) && isEmail(d.email) &&
+        d.role in ['ADMIN', 'STAFF', 'DELIVERY'] && d.active is bool &&
+        isEventTimestamp(d);
+    }
+
+    function isValidCustomer(d) {
+      return hasFields(d, ['name', 'phone', 'address', 'active', 'createdAt', 'updatedAt']) &&
+        textBetween(d.name, 2, 100) && isPhone(d.phone) &&
+        textBetween(d.address, 5, 500) && d.active is bool && isEventTimestamp(d);
+    }
+
+    function isValidProduct(d) {
+      return hasFields(d, ['name', 'description', 'containerSize', 'priceCents', 'quantity',
+                          'lowStockThreshold', 'active', 'lastStockLogId', 'createdAt', 'updatedAt']) &&
+        textBetween(d.name, 2, 100) && textBetween(d.description, 0, 1000) &&
+        textBetween(d.containerSize, 1, 60) && intBetween(d.priceCents, 1, 100000000) &&
+        intBetween(d.quantity, 0, 1000000000) && intBetween(d.lowStockThreshold, 0, 1000000) &&
+        d.active is bool && (d.lastStockLogId == '' || isLogId(d.lastStockLogId)) &&
+        isEventTimestamp(d);
+    }
+
+    function isValidLine(line) {
+      return line is map &&
+        line.keys().hasOnly(['productId', 'productName', 'quantity', 'unitPriceCents']) &&
+        isId(line.productId) && intBetween(line.quantity, 1, 1000000) && line.unitPriceCents is int;
+    }
+
+    function lineTotal(items, index) {
+      return items.size() <= index ? 0 : items[index].quantity * items[index].unitPriceCents;
+    }
+
+    function isValidItems(items, total) {
+      return items is list && items.size() >= 1 && items.size() <= 3 &&
+        isValidLine(items[0]) &&
+        (items.size() < 2 || (isValidLine(items[1]) && items[1].productId != items[0].productId)) &&
+        (items.size() < 3 || (isValidLine(items[2]) &&
+          items[2].productId != items[0].productId && items[2].productId != items[1].productId)) &&
+        total is int && total == lineTotal(items, 0) + lineTotal(items, 1) + lineTotal(items, 2);
+    }
+
+    function validMethod(value) {
+      return value in ['CASH', 'GCASH', 'BANK_TRANSFER'];
+    }
+
+    function isValidNewOrder(d) {
+      return d.keys().hasOnly(['customerId', 'customerName', 'customerPhone', 'customerAddress',
+                               'items', 'totalCents', 'type', 'paymentMethod', 'paymentStatus',
+                               'status', 'assignedTo', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+        d.type in ['WALK_IN', 'PICKUP', 'DELIVERY'] && validMethod(d.paymentMethod) &&
+        d.status == 'PENDING' && d.paymentStatus == 'UNPAID' && d.assignedTo == '' &&
+        d.createdBy == request.auth.uid && d.createdAt == request.time && d.updatedAt == request.time &&
+        isValidItems(d.items, d.totalCents) && textBetween(d.notes, 0, 1000) &&
+        (validAnonymousCustomer(d) || (isId(d.customerId) && matchesCustomerRecord(d)));
+    }
+
+    function validAnonymousCustomer(order) {
+      return order.type == 'WALK_IN' && order.customerId == '' &&
+        order.customerName == 'Walk-in customer' && order.customerPhone == '' &&
+        order.customerAddress == '';
+    }
+
+    function matchesCustomerRecord(order) {
+      let customer = get(customerPath(order.customerId)).data;
+      return customer.active == true && customer.name == order.customerName &&
+        customer.phone == order.customerPhone && customer.address == order.customerAddress;
+    }
+
+    function isValidDelivery(d, order) {
+      return d.keys().hasOnly(['assignedTo', 'status', 'customerName', 'customerPhone', 'customerAddress',
+                               'items', 'totalCents', 'paymentStatus', 'notes', 'createdAt', 'updatedAt']) &&
+        isEventTimestamp(d) && deliveryMatchesOrder(d, order);
+    }
+
+    function deliveryMatchesOrder(delivery, order) {
+      return order.type == 'DELIVERY' && order.assignedTo != '' &&
+        delivery.assignedTo == order.assignedTo && delivery.status == order.status &&
+        delivery.customerName == order.customerName && delivery.customerPhone == order.customerPhone &&
+        delivery.customerAddress == order.customerAddress && delivery.items == order.items &&
+        delivery.totalCents == order.totalCents && delivery.notes == order.notes &&
+        delivery.paymentStatus == order.paymentStatus && delivery.updatedAt == order.updatedAt;
+    }
+
+    function isValidSale(d, order) {
+      return d.keys().hasOnly(['items', 'totalCents', 'customerName', 'paymentMethod', 'createdAt']) &&
+        d.createdAt == request.time && saleMatchesOrder(d, order);
+    }
+
+    function isSettled(order) {
+      return order.status == 'COMPLETED' && order.paymentStatus == 'PAID';
+    }
+
+    function saleMatchesOrder(sale, order) {
+      return isSettled(order) && sale.totalCents == order.totalCents &&
+        sale.items == order.items && sale.customerName == order.customerName &&
+        sale.paymentMethod == order.paymentMethod && sale.createdAt == order.updatedAt;
+    }
+
+    // The matched product write validates the reason, order ID, and both balances.
+    // A log cannot be added without the corresponding stock event.
+    function isValidStockLog(d) {
+      return d.keys().hasOnly(['productId', 'orderId', 'reason', 'actorUid', 'quantityBefore',
+                               'quantityAfter', 'delta', 'createdAt']) &&
+        isId(d.productId) && d.actorUid == request.auth.uid && d.createdAt == request.time &&
+        d.quantityBefore is int && d.quantityAfter is int && d.delta is int &&
+        d.delta == d.quantityAfter - d.quantityBefore;
+    }
+
+    function orderLogId(orderId, productId, reason) {
+      return orderId + '_' + productId + '_' + reason;
+    }
+
+    // The order verifies the current catalog price and links every line to its
+    // product mutation. The product rule verifies the exact quantity change and a new audit.
+    function validLineStock(orderId, line, reserve) {
+      let product = getAfter(productPath(line.productId)).data;
+      let reason = reserve ? 'DEDUCTION' : 'RESTORATION';
+      return (!reserve || (product.active && product.priceCents == line.unitPriceCents &&
+        product.name == line.productName)) &&
+        product.lastStockLogId == orderLogId(orderId, line.productId, reason) &&
+        product.updatedAt == request.time;
+    }
+
+    function stockMatchesOrder(orderId, items, reserve) {
+      return validLineStock(orderId, items[0], reserve) &&
+        (items.size() < 2 || validLineStock(orderId, items[1], reserve)) &&
+        (items.size() < 3 || validLineStock(orderId, items[2], reserve));
+    }
+
+    function quantityFromItems(items, productId) {
+      return items[0].productId == productId ? items[0].quantity :
+        (items.size() >= 2 && items[1].productId == productId ? items[1].quantity :
+          (items.size() == 3 && items[2].productId == productId ? items[2].quantity : 0));
+    }
+
+    function logHasOrderEvent(log, logId) {
+      let order = getAfter(orderPath(log.orderId)).data;
+      let quantity = quantityFromItems(order.items, log.productId);
+      return quantity > 0 && order.updatedAt == request.time &&
+        logId == orderLogId(log.orderId, log.productId, log.reason) &&
+        ((log.reason == 'DEDUCTION' && order.createdAt == request.time && order.status == 'PENDING' &&
+          log.delta == 0 - quantity) ||
+         (log.reason == 'RESTORATION' && order.status == 'CANCELLED' && log.delta == quantity));
+    }
+
+    function validOpeningStock(id, product) {
+      let auditPath = logPath(product.lastStockLogId);
+      let log = getAfter(auditPath).data;
+      return !exists(auditPath) && log.productId == id && log.orderId == '' && log.reason == 'INITIAL' &&
+        log.quantityBefore == 0 && log.quantityAfter == product.quantity;
+    }
+
+    // Field-diff validation preserves the catalog schema while checking only the
+    // three fields touched by an inventory event.
+    function isValidStockEdit(prior, current) {
+      return changedOnly(['quantity', 'lastStockLogId', 'updatedAt']) &&
+        current.quantity != prior.quantity && intBetween(current.quantity, 0, 1000000000) &&
+        isLogId(current.lastStockLogId) && current.updatedAt == request.time;
+    }
+
+    function validStockChange(id, prior, current) {
+      let auditPath = logPath(current.lastStockLogId);
+      let log = getAfter(auditPath).data;
+      return !exists(auditPath) && log.productId == id && log.quantityBefore == prior.quantity &&
+        log.quantityAfter == current.quantity &&
+        ((log.orderId == '' && log.reason == 'ADJUSTMENT' &&
+          current.quantity <= 1000000 && isAdmin()) ||
+          (isId(log.orderId) && logHasOrderEvent(log, current.lastStockLogId)));
+    }
+
+    function logMatchesUpdatedProduct(log, logId) {
+      let product = getAfter(productPath(log.productId)).data;
+      return product.lastStockLogId == logId && product.updatedAt == request.time;
+    }
+
+    // One user action changes one mutable domain field. Delivery and sale mirrors
+    // must be written together with their order event.
+    function validStatusChange(before, after) {
+      return (before.status == 'PENDING' && after.status == 'PROCESSING') ||
+        (before.status == 'PROCESSING' && after.status == 'READY_FOR_PICKUP' && after.type == 'PICKUP') ||
+        (before.status == 'PROCESSING' && after.status == 'OUT_FOR_DELIVERY' &&
+          after.type == 'DELIVERY' && after.assignedTo != '') ||
+        (after.status == 'COMPLETED' &&
+          (before.status in ['READY_FOR_PICKUP', 'OUT_FOR_DELIVERY'] ||
+            (after.type == 'WALK_IN' && before.status in ['PENDING', 'PROCESSING']))) ||
+        (after.status == 'CANCELLED' && before.paymentStatus == 'UNPAID' &&
+          before.status in ['PENDING', 'PROCESSING', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY']);
+    }
+
+    function validCourierStatusChange(before, after) {
+      return isOwner(before.assignedTo) &&
+        ((before.status == 'PROCESSING' && after.status == 'OUT_FOR_DELIVERY') ||
+          (before.status == 'OUT_FOR_DELIVERY' && after.status == 'COMPLETED'));
+    }
+
+    function validAssignment(before, after) {
+      let courier = getAfter(userPath(after.assignedTo)).data;
+      return after.type == 'DELIVERY' && before.status in ['PENDING', 'PROCESSING'] &&
+        after.assignedTo != before.assignedTo && courier.active == true && courier.role == 'DELIVERY';
+    }
+
+    // The transition allowlists in canChangeOrder preserve the immutable order
+    // snapshot and validate the one changed value against its domain.
+    function isValidOrderUpdate(before, after) {
+      return after.updatedAt == request.time && after.updatedAt >= before.updatedAt &&
+        canChangeOrder(before, after);
+    }
+
+    function canChangeOrder(before, after) {
+      return (changedOnly(['status', 'updatedAt']) && validStatusChange(before, after) &&
+          (isOperator() || (isCourier() && validCourierStatusChange(before, after)))) ||
+        (changedOnly(['paymentStatus', 'updatedAt']) && before.status != 'CANCELLED' &&
+          before.paymentStatus == 'UNPAID' && after.paymentStatus == 'PAID' && isOperator()) ||
+        (changedOnly(['assignedTo', 'updatedAt']) && isId(after.assignedTo) &&
+          isAdmin() && validAssignment(before, after));
+    }
+
+    match /users/{uid} {
+      // The station administrator needs the account directory for provisioning.
+      // Staff and couriers can read only their own profile, including when disabled.
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && !isOwner(uid) && isId(uid) &&
+        isValidUser(request.resource.data) && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin() && !isOwner(uid) && isValidUser(request.resource.data) &&
+        uidNotModified('createdAt');
+    }
+
+    match /customers/{id} {
+      allow read: if isOperator();
+      allow create: if isOperator() && isId(id) && isValidCustomer(request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if isOperator() && isValidCustomer(request.resource.data) &&
+        uidNotModified('createdAt');
+      // Archive with active=false to preserve customer IDs in historical records.
+    }
+
+    match /products/{id} {
+      allow read: if isOperator();
+      allow create: if isAdmin() && isId(id) && isValidProduct(request.resource.data) &&
+        request.resource.data.createdAt == request.time && request.resource.data.quantity <= 1000000 &&
+        ((request.resource.data.quantity == 0 && request.resource.data.lastStockLogId == '') ||
+         (request.resource.data.quantity > 0 && isLogId(request.resource.data.lastStockLogId) &&
+          validOpeningStock(id, request.resource.data)));
+      allow update: if isAuthenticated() &&
+        ((isValidStockEdit(resource.data, request.resource.data) &&
+          validStockChange(id, resource.data, request.resource.data)) ||
+         (request.resource.data.quantity == resource.data.quantity && uidNotModified('lastStockLogId') &&
+          uidNotModified('createdAt') && isAdmin() && isValidProduct(request.resource.data)));
+    }
+
+    match /orders/{id} {
+      allow get: if isOperator() ||
+        (isCourier() && isOwner(resource.data.assignedTo) && resource.data.type == 'DELIVERY');
+      allow list: if isOperator();
+      allow create: if isOperator() && isId(id) && isValidNewOrder(request.resource.data) &&
+        stockMatchesOrder(id, request.resource.data.items, true);
+      allow update: if isValidOrderUpdate(resource.data, request.resource.data) &&
+        (request.resource.data.status != 'CANCELLED' ||
+          stockMatchesOrder(id, request.resource.data.items, false)) &&
+        (request.resource.data.assignedTo == '' ||
+          deliveryMatchesOrder(getAfter(deliveryPath(id)).data, request.resource.data)) &&
+        (!isSettled(request.resource.data) ||
+          saleMatchesOrder(getAfter(salePath(id)).data, request.resource.data));
+    }
+
+    match /deliveries/{id} {
+      // Courier collection queries must constrain assignedTo to the authenticated UID.
+      allow read: if isOperator() || (isCourier() && isOwner(resource.data.assignedTo));
+      allow create: if isAuthenticated() && isId(id) && request.resource.data.createdAt == request.time &&
+        isValidDelivery(request.resource.data, getAfter(orderPath(id)).data);
+      allow update: if isAuthenticated() && uidNotModified('createdAt') &&
+        isValidDelivery(request.resource.data, getAfter(orderPath(id)).data);
+    }
+
+    match /transactions/{id} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated() && isId(id) &&
+        isValidSale(request.resource.data, getAfter(orderPath(id)).data);
+    }
+
+    match /inventory_logs/{id} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated() && isLogId(id) && isValidStockLog(request.resource.data) &&
+        logMatchesUpdatedProduct(request.resource.data, id);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wr_primary">#0288D1</color>
+    <color name="wr_dark">#01579B</color>
+    <color name="wr_aqua">#26C6DA</color>
+    <color name="wr_background">#F4F8FC</color>
+    <color name="wr_surface">#FFFFFF</color>
+    <color name="wr_text">#1E293B</color>
+    <color name="wr_muted">#4C6379</color>
+    <color name="wr_outline">#CBDCE9</color>
+    <color name="wr_tint">#DDF2FC</color>
+    <color name="wr_hero_dark">#063457</color>
+    <color name="wr_hero_light">#056CAA</color>
+    <color name="wr_danger">#A4312A</color>
+    <color name="wr_warning_bg">#FFF4DC</color>
+    <color name="wr_warning_text">#714D02</color>
+    <color name="wr_success">#086A60</color>
+</resources>

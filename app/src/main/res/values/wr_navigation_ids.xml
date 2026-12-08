@@ -1,4 +1,6 @@
 <resources>
     <item name="nav_reports" type="id" />
     <item name="nav_users" type="id" />
+    <item name="nav_online_requests" type="id" />
+    <item name="nav_customer_orders" type="id" />
 </resources>

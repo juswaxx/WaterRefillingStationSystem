@@ -2,7 +2,7 @@
 <resources>
     <string name="report_revenue_label">Total revenue</string>
     <string name="report_count_label">Completed sales</string>
-    <string name="report_best_sellers">Best-selling products</string>
+    <string name="report_products_sold">Products sold</string>
     <string name="report_empty_period">No paid and completed transactions in this period.</string>
     <string name="report_offline">Connect to the station database to load sales.</string>
     <string name="report_load_error">Could not load sales for this period.</string>

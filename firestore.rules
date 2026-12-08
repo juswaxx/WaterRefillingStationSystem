@@ -5,6 +5,10 @@ rules_version = '2';
 //   createdAt (immutable) and updatedAt timestamps. The document ID is the Auth UID.
 // couriers/{uid}: name string, mirrored from an active delivery profile.
 // settings/station: name and contactPhone strings, updatedAt timestamp.
+// customer_accounts/{uid}: name/phone strings, createdAt timestamp, owned by the Auth UID.
+// customer_requests/{id}: customerUid/name/phone/address, order type and payment method,
+// priced items, totalCents, status SUBMITTED|CONFIRMED|DECLINED, createdAt/updatedAt.
+// An online order uses the request ID and stores online=true. The order customerId is its Auth UID.
 // customers/{id}: name/phone/address strings, active boolean, createdAt (immutable), updatedAt.
 // products/{id}: name/description/containerSize strings, priceCents/quantity/lowStockThreshold
 //   integers, active boolean, lastStockLogId string, createdAt (immutable), updatedAt.
@@ -32,6 +36,19 @@ service cloud.firestore {
 
     function userPath(id) {
       return /databases/$(database)/documents/users/$(id);
+    }
+
+    function customerAccountPath(uid) {
+      return /databases/$(database)/documents/customer_accounts/$(uid);
+    }
+
+    function customerRequestPath(id) {
+      return /databases/$(database)/documents/customer_requests/$(id);
+    }
+
+    function isCustomer() {
+      return isAuthenticated() && !exists(userPath(request.auth.uid)) &&
+        exists(customerAccountPath(request.auth.uid));
     }
 
     function courierPath(uid) {
@@ -185,19 +202,60 @@ service cloud.firestore {
         total is int && total == lineTotal(items, 0) + lineTotal(items, 1) + lineTotal(items, 2);
     }
 
+    function isValidCustomerAccount(d) {
+      return hasFields(d, ['name', 'phone', 'createdAt']) &&
+        textBetween(d.name, 2, 100) && isPhone(d.phone) && d.createdAt == request.time;
+    }
+
+    function matchesCatalogLine(line) {
+      let product = get(productPath(line.productId)).data;
+      return product.active == true && product.name == line.productName &&
+        product.priceCents == line.unitPriceCents && product.quantity >= line.quantity;
+    }
+
+    function isValidCustomerRequest(d) {
+      let account = get(customerAccountPath(request.auth.uid)).data;
+      return hasFields(d, ['customerUid', 'customerName', 'customerPhone', 'customerAddress',
+        'type', 'paymentMethod', 'items', 'totalCents', 'status', 'createdAt', 'updatedAt']) &&
+        isOwner(d.customerUid) && d.customerName == account.name && d.customerPhone == account.phone &&
+        ((d.type == 'PICKUP' && d.customerAddress == '') ||
+          (d.type == 'DELIVERY' && textBetween(d.customerAddress, 5, 500))) &&
+        validMethod(d.paymentMethod) && d.status == 'SUBMITTED' &&
+        d.createdAt == request.time && d.updatedAt == request.time &&
+        isValidItems(d.items, d.totalCents) && matchesCatalogLine(d.items[0]) &&
+        (d.items.size() < 2 || (d.items[1].productId != d.items[0].productId && matchesCatalogLine(d.items[1]))) &&
+        (d.items.size() < 3 || matchesCatalogLine(d.items[2]));
+    }
+
+    function matchesCustomerRequest(id, order) {
+      let online = getAfter(customerRequestPath(id)).data;
+      return online.status == 'CONFIRMED' && online.updatedAt == request.time &&
+        online.customerUid == order.customerId && online.customerName == order.customerName &&
+        online.customerPhone == order.customerPhone && online.customerAddress == order.customerAddress &&
+        online.type == order.type && online.paymentMethod == order.paymentMethod &&
+        online.items == order.items && online.totalCents == order.totalCents;
+    }
+
+    function confirmsOrder(id) {
+      let order = getAfter(orderPath(id)).data;
+      return order.online == true && order.createdAt == request.time;
+    }
+
     function validMethod(value) {
       return value in ['CASH', 'GCASH', 'BANK_TRANSFER'];
     }
 
-    function isValidNewOrder(d) {
+    function isValidNewOrder(id, d) {
       return d.keys().hasOnly(['customerId', 'customerName', 'customerPhone', 'customerAddress',
                                'items', 'totalCents', 'type', 'paymentMethod', 'paymentStatus',
-                               'status', 'assignedTo', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                               'status', 'assignedTo', 'notes', 'createdBy', 'createdAt', 'updatedAt', 'online']) &&
         d.type in ['WALK_IN', 'PICKUP', 'DELIVERY'] && validMethod(d.paymentMethod) &&
         d.status == 'PENDING' && d.paymentStatus == 'UNPAID' && d.assignedTo == '' &&
         d.createdBy == request.auth.uid && d.createdAt == request.time && d.updatedAt == request.time &&
         isValidItems(d.items, d.totalCents) && textBetween(d.notes, 0, 1000) &&
-        (validAnonymousCustomer(d) || (isId(d.customerId) && matchesCustomerRecord(d)));
+        (('online' in d)
+          ? d.online == true && matchesCustomerRequest(id, d)
+          : (validAnonymousCustomer(d) || (isId(d.customerId) && matchesCustomerRecord(d))));
     }
 
     function validAnonymousCustomer(order) {
@@ -387,6 +445,20 @@ service cloud.firestore {
       allow create, update: if isAdmin() && isValidStationSettings(request.resource.data);
     }
 
+    match /customer_accounts/{uid} {
+      allow get: if isOwner(uid);
+      allow create: if isOwner(uid) && !exists(userPath(uid)) && isValidCustomerAccount(request.resource.data);
+    }
+
+    match /customer_requests/{id} {
+      allow get, list: if isOperator() || (isCustomer() && isOwner(resource.data.customerUid));
+      allow create: if isCustomer() && isId(id) && isValidCustomerRequest(request.resource.data);
+      allow update: if isOperator() && resource.data.status == 'SUBMITTED' &&
+        changedOnly(['status', 'updatedAt']) && request.resource.data.updatedAt == request.time &&
+        (request.resource.data.status == 'DECLINED' ||
+          (request.resource.data.status == 'CONFIRMED' && confirmsOrder(id)));
+    }
+
     match /customers/{id} {
       allow read: if isOperator();
       allow create: if isOperator() && isId(id) && isValidCustomer(request.resource.data) &&
@@ -397,7 +469,7 @@ service cloud.firestore {
     }
 
     match /products/{id} {
-      allow read: if isOperator();
+      allow read: if isOperator() || (isCustomer() && resource.data.active == true);
       allow create: if isAdmin() && isId(id) && isValidProduct(request.resource.data) &&
         request.resource.data.createdAt == request.time && request.resource.data.quantity <= 1000000 &&
         ((request.resource.data.quantity == 0 && request.resource.data.lastStockLogId == '') ||
@@ -412,9 +484,10 @@ service cloud.firestore {
 
     match /orders/{id} {
       allow get: if isOperator() ||
-        (isCourier() && isOwner(resource.data.assignedTo) && resource.data.type == 'DELIVERY');
+        (isCourier() && isOwner(resource.data.assignedTo) && resource.data.type == 'DELIVERY') ||
+        (isCustomer() && resource.data.online == true && isOwner(resource.data.customerId));
       allow list: if isOperator();
-      allow create: if isOperator() && isId(id) && isValidNewOrder(request.resource.data) &&
+      allow create: if isOperator() && isId(id) && isValidNewOrder(id, request.resource.data) &&
         stockMatchesOrder(id, request.resource.data.items, true);
       allow update: if isValidOrderUpdate(resource.data, request.resource.data) &&
         (request.resource.data.status != 'CANCELLED' ||

@@ -14,6 +14,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import com.example.waterrefillingstationsystem.R;
 import com.example.waterrefillingstationsystem.activities.MainActivity;
 import com.example.waterrefillingstationsystem.adapters.WorkflowRecordAdapter;
 import com.example.waterrefillingstationsystem.databinding.FragmentWorkflowListBinding;
@@ -73,6 +74,8 @@ abstract class WorkflowListFragment extends Fragment {
                 : "Create orders, track fulfillment, and record payments");
         binding.createOrder.setVisibility(deliveries ? View.GONE : View.VISIBLE);
         binding.createOrder.setOnClickListener(button -> openEditor());
+        binding.onlineRequests.setVisibility(deliveries ? View.GONE : View.VISIBLE);
+        binding.onlineRequests.setOnClickListener(button -> host().navigate(R.id.nav_online_requests));
         getParentFragmentManager().setFragmentResultListener("stationSessionLocked",
                 getViewLifecycleOwner(), (requestKey, result) -> onSessionChanged(false));
         getParentFragmentManager().setFragmentResultListener("stationSessionReady",

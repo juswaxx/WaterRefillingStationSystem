@@ -16,7 +16,6 @@ import com.example.waterrefillingstationsystem.utils.Display;
 
 /** Keeps the report controls and summary in the transaction list's scroll area. */
 public final class ReportHeaderAdapter extends RecyclerView.Adapter<ReportHeaderAdapter.Holder> {
-    private static final int TOP_PRODUCTS = 5;
     private final Runnable choosePeriod;
     private final Runnable retry;
     private String period = "";
@@ -79,8 +78,7 @@ public final class ReportHeaderAdapter extends RecyclerView.Adapter<ReportHeader
             return;
         }
         LayoutInflater inflater = LayoutInflater.from(binding.getRoot().getContext());
-        for (SalesSummary.ProductTotal product
-                : summary.products.subList(0, Math.min(TOP_PRODUCTS, summary.products.size()))) {
+        for (SalesSummary.ProductTotal product : summary.products) {
             ItemDashboardLineBinding row = ItemDashboardLineBinding.inflate(inflater, binding.products, true);
             row.lineTitle.setText(product.name);
             row.lineSubtitle.setText(row.getRoot().getResources().getQuantityString(

@@ -87,6 +87,18 @@ public final class CatalogForm {
             binding.getRoot().setEnabled(enabled);
         }
 
+        public void setVisible(boolean visible) {
+            binding.getRoot().setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+
+        public void onValueChanged(Runnable action) {
+            binding.fieldValue.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+                @Override public void afterTextChanged(Editable text) { action.run(); }
+            });
+        }
+
         public boolean validate(Predicate<String> predicate, @StringRes int error) {
             if (predicate.test(value())) {
                 return true;

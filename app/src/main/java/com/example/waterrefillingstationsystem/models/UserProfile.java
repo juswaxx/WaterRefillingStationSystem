@@ -34,7 +34,8 @@ public final class UserProfile {
         if (page == R.id.nav_dashboard || page == R.id.nav_deliveries) {
             return operator || DELIVERY.equals(role);
         }
-        if (page == R.id.nav_orders || page == R.id.nav_customers || page == R.id.nav_products) {
+        if (page == R.id.nav_orders || page == R.id.nav_online_requests
+                || page == R.id.nav_customers || page == R.id.nav_products) {
             return operator;
         }
         return ADMIN.equals(role)

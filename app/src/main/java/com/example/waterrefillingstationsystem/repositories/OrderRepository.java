@@ -72,58 +72,101 @@ public final class OrderRepository {
                 require(actor.equals(text(existing, "createdBy")), "The order ID is already in use.");
                 return null;
             }
-            DocumentSnapshot customer = null;
+
+            String name = OrderState.WALK_IN_CUSTOMER;
+            String phone = "";
+            String address = "";
             if (!draft.customerId.isEmpty()) {
-                customer = transaction.get(row("customers", draft.customerId));
+                DocumentSnapshot customer = transaction.get(row("customers", draft.customerId));
                 require(customer.exists() && Boolean.TRUE.equals(customer.getBoolean("active")),
                         "This customer is inactive. Choose an active customer.");
+                name = text(customer, "name");
+                phone = text(customer, "phone");
+                address = text(customer, "address");
             }
-
-            List<StockChange> stockChanges = new ArrayList<>();
-            List<Map<String, Object>> lines = new ArrayList<>();
-            long total = 0;
-            for (OrderDraft.Line choice : draft.lines) {
-                DocumentSnapshot product = transaction.get(row("products", choice.productId));
-                require(product.exists() && Boolean.TRUE.equals(product.getBoolean("active")),
-                        "A selected product is no longer active.");
-                String name = text(product, "name");
-                long unitPrice = number(product, "priceCents");
-                require(unitPrice == choice.displayedPriceCents,
-                        name + " has a new price. Reopen the order form to review the updated total.");
-                long before = number(product, "quantity");
-                require(before >= choice.quantity, name + " has only " + before + " in stock.");
-                stockChanges.add(new StockChange(product.getReference(), before, before - choice.quantity));
-                Map<String, Object> line = new HashMap<>();
-                line.put("productId", product.getId());
-                line.put("productName", name);
-                line.put("quantity", choice.quantity);
-                line.put("unitPriceCents", unitPrice);
-                lines.add(line);
-                total += unitPrice * choice.quantity;
-            }
-
-            Map<String, Object> fields = new HashMap<>();
-            fields.put("customerId", draft.customerId);
-            fields.put("customerName", customer == null ? OrderState.WALK_IN_CUSTOMER : text(customer, "name"));
-            fields.put("customerPhone", customer == null ? "" : text(customer, "phone"));
-            fields.put("customerAddress", customer == null ? "" : text(customer, "address"));
-            fields.put("items", lines);
-            fields.put("totalCents", total);
-            fields.put("type", draft.type);
-            fields.put("paymentMethod", draft.paymentMethod);
-            fields.put("paymentStatus", OrderState.UNPAID);
-            fields.put("status", OrderState.PENDING);
-            fields.put("assignedTo", "");
-            fields.put("notes", draft.notes);
-            fields.put("createdBy", actor);
-            fields.put("createdAt", FieldValue.serverTimestamp());
-            fields.put("updatedAt", FieldValue.serverTimestamp());
-            transaction.set(order, fields);
-            for (StockChange stock : stockChanges) {
-                writeStock(transaction, stock, orderId, actor, "DEDUCTION");
-            }
+            writeNewOrder(transaction, order, actor, draft, name, phone, address, false);
             return null;
         });
+    }
+
+    public Task<Void> confirmCustomerRequest(String id, String actor) {
+        DocumentReference request = row(CustomerOrderRepository.REQUESTS, id);
+        DocumentReference order = row("orders", id);
+        return db.runTransaction(transaction -> {
+            DocumentSnapshot pending = transaction.get(request);
+            DocumentSnapshot existing = transaction.get(order);
+            if (existing.exists() && Boolean.TRUE.equals(existing.getBoolean("online"))
+                    && CustomerOrderRepository.CONFIRMED.equals(text(pending, "status"))) {
+                return null;
+            }
+            require(pending.exists() && !existing.exists()
+                    && CustomerOrderRepository.SUBMITTED.equals(text(pending, "status")),
+                    "This request has already been reviewed.");
+
+            List<OrderDraft.Line> lines = new ArrayList<>();
+            for (Map<String, Object> item : items(pending)) {
+                lines.add(new OrderDraft.Line((String) item.get("productId"),
+                        ((Number) item.get("quantity")).intValue(),
+                        ((Number) item.get("unitPriceCents")).longValue()));
+            }
+            OrderDraft draft = new OrderDraft(text(pending, "customerUid"), text(pending, "type"),
+                    text(pending, "paymentMethod"), "Online customer order", lines);
+            validate(draft);
+            writeNewOrder(transaction, order, actor, draft, text(pending, "customerName"),
+                    text(pending, "customerPhone"), text(pending, "customerAddress"), true);
+            transaction.update(request, "status", CustomerOrderRepository.CONFIRMED,
+                    "updatedAt", FieldValue.serverTimestamp());
+            return null;
+        });
+    }
+
+    private void writeNewOrder(Transaction transaction, DocumentReference order, String actor,
+                               OrderDraft draft, String name, String phone, String address,
+                               boolean online) throws FirebaseFirestoreException {
+        List<StockChange> stockChanges = new ArrayList<>();
+        List<Map<String, Object>> lines = new ArrayList<>();
+        long total = 0;
+        for (OrderDraft.Line choice : draft.lines) {
+            DocumentSnapshot product = transaction.get(row("products", choice.productId));
+            require(product.exists() && Boolean.TRUE.equals(product.getBoolean("active")),
+                    "A selected product is no longer active.");
+            String productName = text(product, "name");
+            long unitPrice = number(product, "priceCents");
+            require(unitPrice == choice.displayedPriceCents,
+                    productName + " has a new price. Review the order before confirming.");
+            long before = number(product, "quantity");
+            require(before >= choice.quantity, productName + " has only " + before + " in stock.");
+            stockChanges.add(new StockChange(product.getReference(), before, before - choice.quantity));
+            Map<String, Object> line = new HashMap<>();
+            line.put("productId", product.getId());
+            line.put("productName", productName);
+            line.put("quantity", choice.quantity);
+            line.put("unitPriceCents", unitPrice);
+            lines.add(line);
+            total += unitPrice * choice.quantity;
+        }
+
+        Map<String, Object> fields = new HashMap<>();
+        fields.put("customerId", draft.customerId);
+        fields.put("customerName", name);
+        fields.put("customerPhone", phone);
+        fields.put("customerAddress", address);
+        fields.put("items", lines);
+        fields.put("totalCents", total);
+        fields.put("type", draft.type);
+        fields.put("paymentMethod", draft.paymentMethod);
+        fields.put("paymentStatus", OrderState.UNPAID);
+        fields.put("status", OrderState.PENDING);
+        fields.put("assignedTo", "");
+        fields.put("notes", draft.notes);
+        fields.put("createdBy", actor);
+        fields.put("createdAt", FieldValue.serverTimestamp());
+        fields.put("updatedAt", FieldValue.serverTimestamp());
+        if (online) fields.put("online", true);
+        transaction.set(order, fields);
+        for (StockChange stock : stockChanges) {
+            writeStock(transaction, stock, order.getId(), actor, "DEDUCTION");
+        }
     }
 
     public Task<Void> changeStatus(String id, String expected, String target, String actor,

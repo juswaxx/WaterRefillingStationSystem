@@ -206,3 +206,133 @@ test('station profiles, assignment, delivery isolation, payments, and deactivati
   await read(driver.token, 'customers');
   await read(driver.token, 'users/' + other.uid, 403);
 });
+
+test('customer sign-up, private delivery requests, staff confirmation, and product sales', async () => {
+  const [admin, operator, shopper, other, courier] = await Promise.all(
+    ['Online admin', 'Online staff', 'Online customer', 'Other customer', 'Online delivery'].map(employee),
+  );
+
+  await commit('owner', [profile(admin, 'ADMIN'), profile(operator, 'STAFF'),
+    profile(courier, 'DELIVERY'), courierListing(courier)]);
+  const phone = '09170000001';
+  function account(person) {
+    const result = write('customer_accounts/' + person.uid, { name: person.name, phone },
+      { create: true, timestamp: false });
+    result.updateTransforms = [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }];
+    return result;
+  }
+  await commit(shopper.token, [account(other)], 403);
+  await commit(operator.token, [account(operator)], 403);
+  await commit(shopper.token, [account(shopper)]);
+  await commit(other.token, [account(other)]);
+  await commit(shopper.token, [profile(shopper, 'ADMIN')], 403);
+  await read(other.token, 'customer_accounts/' + shopper.uid, 403);
+
+  const items = ['Purified refill', 'Mineral refill', 'Alkaline refill'].map((productName, index) => ({
+    productId: 'online-product-' + index + '-' + suffix,
+    productName,
+    quantity: index + 1,
+    unitPriceCents: 2500 + index * 500,
+  }));
+  const totalCents = items.reduce((sum, item) => sum + item.quantity * item.unitPriceCents, 0);
+  const activeProduct = item => ({
+    name: item.productName, description: '', containerSize: '5 gal', priceCents: item.unitPriceCents,
+    quantity: 15, lowStockThreshold: 2, active: true, lastStockLogId: '',
+  });
+  await commit('owner', [
+    ...items.map(item => write('products/' + item.productId, activeProduct(item), { create: true })),
+    write('products/inactive-' + suffix, { ...activeProduct(items[0]), active: false }, { create: true }),
+  ]);
+  await read(shopper.token, 'products/inactive-' + suffix, 403);
+  await read(shopper.token, 'products', 403);
+  const catalog = await request(firestore + ':runQuery', shopper.token, {
+    structuredQuery: {
+      from: [{ collectionId: 'products' }],
+      where: { fieldFilter: { field: { fieldPath: 'active' }, op: 'EQUAL', value: field(true) } },
+    },
+  });
+  assert.ok(catalog.some(result => result.document?.name.endsWith('/' + items[0].productId)));
+
+  const id = 'online-order-' + suffix;
+  const requestPath = 'customer_requests/' + id;
+  const orderPath = 'orders/' + id;
+  const location = 'Demo Block 1, Barangay Lahug, Cebu City';
+  const data = { customerUid: shopper.uid, customerName: shopper.name, customerPhone: phone,
+    customerAddress: location, type: 'DELIVERY', paymentMethod: 'GCASH', items, totalCents,
+    status: 'SUBMITTED' };
+  await commit(shopper.token, [write(requestPath, { ...data, customerUid: other.uid }, { create: true })], 403);
+  await commit(shopper.token, [write(requestPath, { ...data, customerAddress: '' }, { create: true })], 403);
+  await commit(shopper.token, [write(requestPath, {
+    ...data, items: [{ ...items[0], unitPriceCents: 1 }], totalCents: 1,
+  }, { create: true })], 403);
+  await commit(shopper.token, [write(requestPath, data, { create: true })]);
+  await read(shopper.token, requestPath);
+  await read(other.token, requestPath, 403);
+  await read(shopper.token, 'customer_requests', 403);
+  const owned = await request(firestore + ':runQuery', shopper.token, {
+    structuredQuery: {
+      from: [{ collectionId: 'customer_requests' }],
+      where: { fieldFilter: {
+        field: { fieldPath: 'customerUid' }, op: 'EQUAL', value: field(shopper.uid),
+      } },
+      orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+    },
+  });
+  assert.ok(owned.some(result => result.document?.name.endsWith('/' + id)));
+  await read(operator.token, 'customer_requests');
+  const stillInStock = await read(operator.token, 'products/' + items[0].productId);
+  assert.equal(stillInStock.fields.quantity.integerValue, '15');
+
+  const { customerUid, status: ignored, ...shared } = data;
+  const order = {
+    ...shared, online: true, customerId: customerUid, createdBy: operator.uid,
+    assignedTo: '', status: 'PENDING', paymentStatus: 'UNPAID', notes: 'Online customer order',
+  };
+  const confirm = write(requestPath, { status: 'CONFIRMED' }, { merge: true });
+  await commit(shopper.token, [confirm], 403);
+  await commit(shopper.token, [write(orderPath, order, { create: true })], 403);
+  await commit(operator.token, [confirm], 403);
+
+  const stock = items.flatMap(({ productId, quantity }) => {
+    const logId = id + '_' + productId + '_DEDUCTION';
+    const entry = write('inventory_logs/' + logId, { productId, orderId: id,
+      actorUid: operator.uid, reason: 'DEDUCTION', quantityBefore: 15,
+      quantityAfter: 15 - quantity, delta: -quantity }, { timestamp: false, create: true });
+    entry.updateTransforms = [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }];
+    return [write('products/' + productId, { quantity: 15 - quantity, lastStockLogId: logId },
+      { merge: true }), entry];
+  });
+  await commit(operator.token, [write(orderPath, order, { create: true }), ...stock], 403);
+  await commit(operator.token, [write(orderPath, order, { create: true }), confirm, ...stock]);
+  const created = await read(shopper.token, orderPath);
+  assert.equal(created.fields.customerAddress.stringValue, location);
+  await read(other.token, orderPath, 403);
+  await read(shopper.token, 'orders', 403);
+  await read(shopper.token, 'transactions/' + id, 403);
+  await read(admin.token, 'transactions/' + id, 404);
+
+  const deliveryPath = 'deliveries/' + id;
+  const delivery = { assignedTo: courier.uid, status: 'PENDING', customerName: shopper.name,
+    customerPhone: phone, customerAddress: location, items, totalCents, notes: order.notes,
+    paymentStatus: 'UNPAID' };
+  await commit(operator.token, [
+    write(orderPath, { assignedTo: courier.uid }, { merge: true }),
+    write(deliveryPath, delivery, { create: true }),
+  ]);
+  function mirror(values) {
+    return [write(orderPath, values, { merge: true }), write(deliveryPath, values, { merge: true })];
+  }
+  await commit(operator.token, mirror({ status: 'PROCESSING' }));
+  await commit(courier.token, mirror({ status: 'OUT_FOR_DELIVERY' }));
+  await commit(operator.token, mirror({ paymentStatus: 'PAID' }));
+  await read(admin.token, 'transactions/' + id, 404);
+  const sale = write('transactions/' + id, { items, totalCents, customerName: shopper.name,
+    paymentMethod: 'GCASH' }, { create: true, timestamp: false });
+  sale.updateTransforms = [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }];
+  await commit(courier.token, [...mirror({ status: 'COMPLETED' }), sale]);
+  const revenue = await read(admin.token, 'transactions/' + id);
+  assert.deepEqual(revenue.fields.items, field(items));
+  assert.equal(revenue.fields.totalCents.integerValue, String(totalCents));
+  assert.equal((await read(shopper.token, orderPath)).fields.status.stringValue, 'COMPLETED');
+  await read(operator.token, 'transactions/' + id, 403);
+});

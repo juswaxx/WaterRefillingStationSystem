@@ -3,7 +3,7 @@
     <string name="app_name">WaterRefill</string>
     <string name="app_subtitle">Water Refilling Station Management System</string>
     <string name="login_title">Sign in to WaterRefill</string>
-    <string name="login_description">Use your station account to continue.</string>
+    <string name="login_description">Sign in to order water or manage the station.</string>
     <string name="email_address">Email address</string>
     <string name="password">Password</string>
     <string name="sign_in">Sign in</string>
@@ -15,14 +15,14 @@
     <string name="reset_title">Reset password</string>
     <string name="reset_prompt">Send password reset instructions to %1$s?</string>
     <string name="reset_send">Send email</string>
-    <string name="reset_success">If this email belongs to a station account, you’ll receive password reset instructions.</string>
+    <string name="reset_success">If this email belongs to a WaterRefill account, you’ll receive password reset instructions.</string>
     <string name="reset_failed">Unable to send reset instructions. Please try again.</string>
     <string name="profile_loading">Checking station access…</string>
     <string name="profile_denied">This account has no active station profile. Contact your station administrator.</string>
     <string name="profile_failed">Unable to verify your station access.</string>
     <string name="retry">Retry</string>
     <string name="sign_out">Sign out</string>
-    <string name="logout_message">Sign out of your station account?</string>
+    <string name="logout_message">Sign out of WaterRefill?</string>
     <string name="nav_dashboard">Home</string>
     <string name="nav_orders">Orders</string>
     <string name="nav_customers">Customers</string>

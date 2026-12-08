@@ -12,6 +12,7 @@ import androidx.fragment.app.Fragment;
 
 import com.example.waterrefillingstationsystem.R;
 import com.example.waterrefillingstationsystem.databinding.ActivityMainBinding;
+import com.example.waterrefillingstationsystem.fragments.CustomerOrdersFragment;
 import com.example.waterrefillingstationsystem.fragments.CustomersFragment;
 import com.example.waterrefillingstationsystem.fragments.DashboardFragment;
 import com.example.waterrefillingstationsystem.fragments.DeliveriesFragment;
@@ -39,6 +40,7 @@ public final class MainActivity extends AppCompatActivity {
     private ListenerRegistration profileEvents;
     private FirebaseAuth.AuthStateListener authEvents;
     private UserProfile profile;
+    private String customerUid;
     private String checkedUid;
     private int sessionRequest;
     private int destination = R.id.nav_dashboard;
@@ -91,6 +93,10 @@ public final class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if (profile != null && destination != R.id.nav_dashboard) {
+                    if (destination == R.id.nav_online_requests) {
+                        navigate(R.id.nav_orders);
+                        return;
+                    }
                     navigate(destination == R.id.nav_reports || destination == R.id.nav_users
                             || (destination == R.id.nav_deliveries && UserProfile.ADMIN.equals(role()))
                             ? R.id.nav_more : R.id.nav_dashboard);
@@ -132,7 +138,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     public String role() { return profile == null ? "" : profile.role; }
-    public String uid() { return profile == null ? "" : profile.uid; }
+    public String uid() { return profile == null ? (customerUid == null ? "" : customerUid) : profile.uid; }
     public String profileName() { return profile == null ? "" : profile.name; }
     public boolean isSessionReady() { return sessionReady; }
 
@@ -154,8 +160,11 @@ public final class MainActivity extends AppCompatActivity {
                 lock(Ui.error(task.getException(), getString(R.string.profile_failed)));
                 return;
             }
-            applyProfile(UserProfile.authorized(task.getResult()));
-            if (profile == null) return;
+            if (task.getResult().exists()) {
+                applyProfile(UserProfile.authorized(task.getResult()));
+            } else {
+                showCustomerHome(current.getUid());
+            }
 
             // A live role change immediately rebuilds the navigation and discards the old screen.
             profileEvents = sessions.profile(checkedUid).addSnapshotListener(MetadataChanges.INCLUDE,
@@ -165,10 +174,34 @@ public final class MainActivity extends AppCompatActivity {
                             lock(Ui.error(error, getString(R.string.profile_failed)));
                         } else if (snapshot != null && !snapshot.getMetadata().isFromCache()
                                 && !snapshot.getMetadata().hasPendingWrites()) {
-                            applyProfile(UserProfile.authorized(snapshot));
+                            if (snapshot.exists()) {
+                                applyProfile(UserProfile.authorized(snapshot));
+                            } else if (profile != null) {
+                                lock(getString(R.string.profile_denied));
+                            }
                         }
                     });
         });
+    }
+
+    private void showCustomerHome(String uid) {
+        boolean changed = !uid.equals(customerUid) || displayedPage != R.id.nav_customer_orders;
+        profile = null;
+        customerUid = uid;
+        destination = R.id.nav_customer_orders;
+        displayedPage = R.id.nav_customer_orders;
+        binding.accessGate.setVisibility(View.GONE);
+        binding.content.setVisibility(View.VISIBLE);
+        binding.bottomNavigation.setVisibility(View.GONE);
+        binding.toolbar.getMenu().findItem(R.id.action_sign_out).setVisible(true);
+        binding.toolbar.setTitle(R.string.customer_dashboard);
+        binding.toolbar.setSubtitle(R.string.customer_role);
+        sessionReady = true;
+        if (changed) {
+            getSupportFragmentManager().beginTransaction().setReorderingAllowed(true)
+                    .replace(R.id.content, new CustomerOrdersFragment()).commitNow();
+        }
+        getSupportFragmentManager().setFragmentResult("stationSessionReady", new Bundle());
     }
 
     private void applyProfile(UserProfile next) {
@@ -179,6 +212,7 @@ public final class MainActivity extends AppCompatActivity {
 
         boolean changed = profile == null || !profile.role.equals(next.role)
                 || !profile.uid.equals(next.uid);
+        customerUid = null;
         profile = next;
         if (changed) {
             displayedPage = 0;
@@ -209,6 +243,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void clearProfile() {
         profile = null;
+        customerUid = null;
         displayedPage = 0;
         Fragment previous = getSupportFragmentManager().findFragmentById(R.id.content);
         if (previous != null && !getSupportFragmentManager().isStateSaved()) {
@@ -262,6 +297,8 @@ public final class MainActivity extends AppCompatActivity {
                         && role().equals(restoredOrderRole)) {
                     fragment.setInitialSavedState(restoredOrderState);
                 }
+            } else if (page == R.id.nav_online_requests) {
+                fragment = new CustomerOrdersFragment();
             } else if (page == R.id.nav_customers) {
                 fragment = new CustomersFragment();
             } else if (page == R.id.nav_products) {
@@ -283,7 +320,8 @@ public final class MainActivity extends AppCompatActivity {
             displayedPage = page;
         }
         binding.toolbar.setTitle(pageTitle(page));
-        int menuPage = binding.bottomNavigation.getMenu().findItem(page) == null ? R.id.nav_more : page;
+        int menuPage = page == R.id.nav_online_requests ? R.id.nav_orders
+                : binding.bottomNavigation.getMenu().findItem(page) == null ? R.id.nav_more : page;
         if (binding.bottomNavigation.getMenu().findItem(menuPage) != null) {
             binding.bottomNavigation.getMenu().findItem(menuPage).setChecked(true);
         }
@@ -293,6 +331,7 @@ public final class MainActivity extends AppCompatActivity {
     private int pageTitle(int page) {
         if (page == R.id.nav_dashboard) return R.string.dashboard_title;
         if (page == R.id.nav_orders) return R.string.nav_orders;
+        if (page == R.id.nav_online_requests) return R.string.online_requests;
         if (page == R.id.nav_customers) return R.string.nav_customers;
         if (page == R.id.nav_products) return R.string.nav_products;
         if (page == R.id.nav_deliveries) return R.string.nav_deliveries;

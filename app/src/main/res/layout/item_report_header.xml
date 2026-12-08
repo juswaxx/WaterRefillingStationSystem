@@ -73,7 +73,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:accessibilityHeading="true"
-        android:text="@string/report_best_sellers"
+        android:text="@string/report_products_sold"
         android:textAppearance="@style/TextAppearance.WaterRefill.Title"
         android:textSize="17sp" />
 

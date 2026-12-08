@@ -9,8 +9,9 @@ WaterRefill is a Water Refilling Station Management System for an Event-Driven P
 | Administrator | View the station dashboard and sales reports, manage team accounts, customers, products, stock, orders, payments, deliveries, and station settings. |
 | Staff | View the operational dashboard, manage customers, create and process orders, record payments, monitor inventory, and assign or reassign deliveries. |
 | Delivery personnel | View their assigned deliveries and related contact details, mark an assigned delivery out for delivery, confirm its completion, and view their delivery history. |
+| Customer | Create an account, browse available products, request pickup or delivery, choose a payment method, and track their own orders. |
 
-The app has a splash screen, email and password sign-in, password visibility and reset, a persisted Firebase session, and logout confirmation. Navigation reflects the current Firestore role. A disabled or missing profile gates access even when the Firebase Authentication account exists. Customer and product deactivation preserves order history. Low-stock alerts use each active product's stored quantity and threshold.
+The app has a splash screen, email and password sign-in, password visibility and reset, a persisted Firebase session, and logout confirmation. Navigation reflects the current Firestore role. Employee accounts require an active employee profile. Customers complete their contact profile after signing in. Customer and product deactivation preserves order history. Low-stock alerts use each active product's stored quantity and threshold.
 
 ## Android project structure
 
@@ -74,6 +75,13 @@ The application ID is `com.example.waterrefillingstationsystem`. The app targets
 2. A new employee uses **Forgot password?** on the shared sign-in screen to set their password. Signing in then opens the dashboard for their assigned role.
 3. Administrators can change another employee’s role and deactivate or restore that employee’s station access from **Team accounts**. They can update the station name and contact number under **More → Station settings**.
 
+### Request water from the customer dashboard
+
+1. On the sign-in screen, choose **Create customer account**. Enter your name, phone number, email, and password, then confirm the password. The app saves your customer profile before opening **My orders**. If profile setup is interrupted, use **Retry profile setup** or sign in again to finish.
+2. Choose **Place an order**, select up to three products and quantities, and choose pickup or delivery. Enter the street, barangay, and city for delivery. Select a payment method and submit.
+3. An administrator or staff member opens **Orders → Online orders** and confirms the request. Confirmation checks the catalog prices and reserves stock before creating a station order. The customer can tap the request in **My orders** to see fulfillment and payment status.
+4. Staff records payment when received. After the order is paid and completed, **Sales reports** includes its product quantities and totals. Payment method selection records how the customer plans to pay.
+
 ## Firestore data model
 
 Document IDs are the record identifiers. Related records use string IDs, including Firebase Auth UIDs. The app uses Firestore timestamps for event times, integer quantities, and integer PHP centavos for monetary amounts. An order stores the selected customer's contact data and the catalog prices at order creation so later edits preserve the historical record.
@@ -83,16 +91,18 @@ Document IDs are the record identifiers. Related records use string IDs, includi
 | `users/{uid}` | `name`, `email`, `role` (`ADMIN`, `STAFF`, `DELIVERY`), `active` (boolean), `createdAt`, `updatedAt`. The ID is a Firebase Authentication UID. |
 | `couriers/{uid}` | `name` (active courier name, mirrored when an administrator changes access). |
 | `settings/station` | `name`, `contactPhone` (optional value), `updatedAt` (timestamp). |
+| `customer_accounts/{uid}` | Customer-owned `name`, `phone`, and `createdAt`. The UID comes from Firebase Auth. |
+| `customer_requests/{id}` | Customer UID and contact snapshot, delivery address, pickup or delivery type, payment method, priced line items, subtotal, status, and timestamps. |
 | `customers/{customerId}` | `name`, `phone`, `address`, `active` (boolean), `createdAt` (registration time), `updatedAt`. |
 | `products/{productId}` | `name`, `description`, `containerSize`, `priceCents`, `quantity`, `lowStockThreshold`, `active` (boolean), `lastStockLogId`, `createdAt`, `updatedAt`. `lastStockLogId` is empty until the first stock movement. |
-| `orders/{orderId}` | `customerId`, `customerName`, `customerPhone`, `customerAddress`, `items` (line item array), `totalCents`, `type`, `paymentMethod`, `paymentStatus`, `status`, `assignedTo` (courier UID or empty string), `notes`, `createdBy` (operator UID), `createdAt`, `updatedAt`. An anonymous walk-in stores an empty customer ID, phone and address. |
+| `orders/{orderId}` | `customerId`, `customerName`, `customerPhone`, `customerAddress`, `items` (line item array), `totalCents`, `type`, `paymentMethod`, `paymentStatus`, `status`, `assignedTo` (courier UID or empty string), `notes`, `createdBy` (operator UID), `createdAt`, `updatedAt`. An anonymous walk-in stores an empty customer ID, phone and address. An online order uses the confirmed request ID, stores `online: true`, and uses the customer's Auth UID as `customerId`. |
 | `deliveries/{orderId}` | `assignedTo`, `status`, `customerName`, `customerPhone`, `customerAddress`, `items`, `totalCents`, `paymentStatus`, `notes`, `createdAt`, `updatedAt`. This record is created on assignment and updated with the order. |
 | `transactions/{orderId}` | `items`, `totalCents`, `customerName`, `paymentMethod`, `createdAt` (when the order satisfies both sale conditions). This record is immutable. |
 | `inventory_logs/{eventId}` | `productId`, `orderId` (empty for manual events), `actorUid`, `reason` (`INITIAL`, `ADJUSTMENT`, `DEDUCTION`, `RESTORATION`), `quantityBefore`, `quantityAfter`, `delta`, `createdAt`. Stock movements caused by orders have IDs in the form `<orderId>_<productId>_<reason>`. |
 
 Every item in an `items` array has `productId`, `productName`, `quantity`, and `unitPriceCents`. An order has one to three distinct products. The order total is the sum of each line's price multiplied by its quantity. The app supports `WALK_IN`, `PICKUP`, and `DELIVERY`, with a payment method of `CASH`, `GCASH`, or `BANK_TRANSFER`.
 
-The included composite index supports the delivery list filtered by `assignedTo` and sorted by `createdAt` descending. Time-range reports use the Firestore index on `transactions.createdAt`.
+Composite indexes support deliveries filtered by `assignedTo` and online requests filtered by `customerUid`. Both are sorted by `createdAt` descending. Time-range reports use the Firestore index on `transactions.createdAt`.
 
 ## Order, stock, and sales behavior
 

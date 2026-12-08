@@ -30,6 +30,12 @@ public final class AnalyticsRepository {
         return db.collection("orders").whereEqualTo("status", "PENDING");
     }
 
+    public Query pendingCustomerRequests() {
+        return db.collection("customer_requests")
+                .whereEqualTo("status", "SUBMITTED")
+                .orderBy("createdAt", Query.Direction.DESCENDING);
+    }
+
     public Query completedOrders() {
         return db.collection("orders").whereEqualTo("status", "COMPLETED");
     }

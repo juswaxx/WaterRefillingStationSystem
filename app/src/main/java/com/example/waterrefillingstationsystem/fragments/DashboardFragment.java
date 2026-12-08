@@ -8,21 +8,30 @@ import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 
 import com.example.waterrefillingstationsystem.R;
 import com.example.waterrefillingstationsystem.activities.MainActivity;
 import com.example.waterrefillingstationsystem.databinding.FragmentDashboardBinding;
+import com.example.waterrefillingstationsystem.databinding.ItemAdminOnlineRequestBinding;
 import com.example.waterrefillingstationsystem.databinding.ItemDashboardLineBinding;
 import com.example.waterrefillingstationsystem.databinding.ItemDashboardMetricBinding;
 import com.example.waterrefillingstationsystem.models.DateWindow;
+import com.example.waterrefillingstationsystem.models.OrderState;
 import com.example.waterrefillingstationsystem.models.Sale;
 import com.example.waterrefillingstationsystem.models.SalesSummary;
 import com.example.waterrefillingstationsystem.models.UserProfile;
 import com.example.waterrefillingstationsystem.repositories.AnalyticsRepository;
+import com.example.waterrefillingstationsystem.repositories.CustomerOrderRepository;
+import com.example.waterrefillingstationsystem.repositories.OrderRepository;
 import com.example.waterrefillingstationsystem.utils.Display;
+import com.example.waterrefillingstationsystem.utils.WorkflowUi;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.Timestamp;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.MetadataChanges;
 import com.google.firebase.firestore.Query;
@@ -41,10 +50,13 @@ public final class DashboardFragment extends Fragment {
     private final Set<String> unavailable = new HashSet<>();
     private FragmentDashboardBinding binding;
     private AnalyticsRepository repository;
+    private OrderRepository stationOrders;
+    private CustomerOrderRepository customerRequests;
     private MainActivity home;
     private DateWindow today;
     private String role;
     private int generation;
+    private AlertDialog activeDialog;
     private final Runnable dayRollover = this::subscribe;
 
     @Override
@@ -54,9 +66,12 @@ public final class DashboardFragment extends Fragment {
         home = (MainActivity) requireActivity();
         role = home.role();
         repository = new AnalyticsRepository();
+        stationOrders = new OrderRepository(FirebaseFirestore.getInstance());
+        customerRequests = new CustomerOrderRepository();
         binding.greeting.setText(getString(R.string.dashboard_greeting, home.profileName()));
         configureActions();
         binding.retryDashboard.setOnClickListener(view -> subscribe());
+        binding.btnViewAllOnline.setOnClickListener(view -> home.navigate(R.id.nav_online_requests));
         return binding.getRoot();
     }
 
@@ -67,6 +82,10 @@ public final class DashboardFragment extends Fragment {
 
     @Override public void onStop() {
         stopListeners();
+        if (activeDialog != null) {
+            activeDialog.dismiss();
+            activeDialog = null;
+        }
         super.onStop();
     }
 
@@ -111,6 +130,7 @@ public final class DashboardFragment extends Fragment {
             watch("customers", repository.customers());
             watch("today", repository.todayOrders(today));
             watch("pending", repository.pendingOrders());
+            watch("onlineRequests", repository.pendingCustomerRequests());
             watch("completed", repository.completedOrders());
             watch("deliveries", repository.activeDeliveries());
             watch("products", repository.products());
@@ -125,7 +145,6 @@ public final class DashboardFragment extends Fragment {
     private void watch(String key, Query query) {
         pending.add(key);
         int request = generation;
-        // Each server snapshot replaces the corresponding dataset and refreshes the dashboard.
         listeners.add(query.addSnapshotListener(MetadataChanges.INCLUDE, (snapshot, error) -> {
             if (binding == null || request != generation) return;
             pending.remove(key);
@@ -148,6 +167,7 @@ public final class DashboardFragment extends Fragment {
     }
 
     private void render() {
+        if (binding == null) return;
         binding.dashboardProgress.setVisibility(pending.isEmpty() ? View.GONE : View.VISIBLE);
         binding.dashboardMessage.setVisibility(unavailable.isEmpty() ? View.GONE : View.VISIBLE);
         binding.retryDashboard.setVisibility(unavailable.isEmpty() ? View.GONE : View.VISIBLE);
@@ -160,6 +180,7 @@ public final class DashboardFragment extends Fragment {
 
         List<DocumentSnapshot> todayOrders = data.get("today");
         List<DocumentSnapshot> products = data.get("products");
+        List<DocumentSnapshot> onlineRequests = data.get("onlineRequests");
         List<DocumentSnapshot> lowStock = new ArrayList<>();
         if (products != null) {
             for (DocumentSnapshot product : products) {
@@ -171,7 +192,7 @@ public final class DashboardFragment extends Fragment {
 
         addMetrics("Total customers", count(data.get("customers")), "Today’s orders", count(todayOrders));
         addMetrics("Pending orders", count(data.get("pending")),
-                "Completed orders", count(data.get("completed")));
+                "Online requests", count(onlineRequests));
         addMetrics("Active deliveries", count(data.get("deliveries")), "Low-stock products",
                 products == null ? "—" : Integer.toString(lowStock.size()));
         if (UserProfile.ADMIN.equals(role)) {
@@ -180,8 +201,118 @@ public final class DashboardFragment extends Fragment {
             addMetrics("Today’s sales", summary == null ? "—" : Display.money(summary.revenueCents),
                     "Today’s paid sales", summary == null ? "—" : Integer.toString(summary.count));
         }
+        renderOnlineRequests(onlineRequests);
         renderStock(lowStock, products != null);
         renderRecent();
+    }
+
+    private void renderOnlineRequests(List<DocumentSnapshot> requests) {
+        binding.onlineRequestsList.removeAllViews();
+        if (requests == null || requests.isEmpty()) {
+            binding.onlineRequestsSection.setVisibility(View.GONE);
+            return;
+        }
+        binding.onlineRequestsSection.setVisibility(View.VISIBLE);
+        for (DocumentSnapshot request : requests) {
+            ItemAdminOnlineRequestBinding card = ItemAdminOnlineRequestBinding.inflate(
+                    getLayoutInflater(), binding.onlineRequestsList, false);
+            String name = text(request, "customerName");
+            String phone = text(request, "customerPhone");
+            String address = text(request, "customerAddress");
+            String type = text(request, "type");
+            long total = number(request, "totalCents");
+
+            card.customerName.setText(name.isEmpty() ? "Customer Request" : name);
+            card.customerPhone.setText(phone);
+            card.requestTotal.setText(WorkflowUi.money(total));
+            card.requestIcon.setImageResource(OrderState.DELIVERY.equals(type)
+                    ? R.drawable.wr_ic_delivery : R.drawable.wr_ic_orders);
+
+            StringBuilder itemsSummary = new StringBuilder();
+            List<Map<String, Object>> items = OrderRepository.items(request);
+            for (int i = 0; i < items.size(); i++) {
+                Map<String, Object> item = items.get(i);
+                if (i > 0) itemsSummary.append(", ");
+                itemsSummary.append(item.get("quantity")).append("× ").append(item.get("productName"));
+            }
+            card.requestItemsSummary.setText(itemsSummary.toString());
+
+            if (!address.isEmpty()) {
+                card.requestAddress.setText(String.format("📍 %s", address));
+                card.requestAddress.setVisibility(View.VISIBLE);
+            } else {
+                card.requestAddress.setVisibility(View.GONE);
+            }
+
+            card.btnAccept.setOnClickListener(v -> acceptRequest(request));
+            card.btnDecline.setOnClickListener(v -> declineRequest(request));
+            card.getRoot().setOnClickListener(v -> showRequestDetailsDialog(request));
+            binding.onlineRequestsList.addView(card.getRoot());
+        }
+    }
+
+    private void acceptRequest(DocumentSnapshot request) {
+        String uid = home.uid();
+        if (uid.isEmpty()) return;
+        binding.dashboardProgress.setVisibility(View.VISIBLE);
+        stationOrders.confirmCustomerRequest(request.getId(), uid).addOnCompleteListener(task -> {
+            if (binding == null) return;
+            binding.dashboardProgress.setVisibility(View.GONE);
+            if (task.isSuccessful()) {
+                Snackbar.make(binding.getRoot(), R.string.customer_accept_success, Snackbar.LENGTH_LONG).show();
+            } else {
+                Snackbar.make(binding.getRoot(), WorkflowUi.error(task.getException()), Snackbar.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void declineRequest(DocumentSnapshot request) {
+        binding.dashboardProgress.setVisibility(View.VISIBLE);
+        customerRequests.decline(request.getReference()).addOnCompleteListener(task -> {
+            if (binding == null) return;
+            binding.dashboardProgress.setVisibility(View.GONE);
+            if (task.isSuccessful()) {
+                Snackbar.make(binding.getRoot(), R.string.customer_decline_success, Snackbar.LENGTH_LONG).show();
+            } else {
+                Snackbar.make(binding.getRoot(), WorkflowUi.error(task.getException()), Snackbar.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void showRequestDetailsDialog(DocumentSnapshot request) {
+        String type = text(request, "type");
+        String paymentMethod = text(request, "paymentMethod");
+        long totalCents = number(request, "totalCents");
+        String name = text(request, "customerName");
+        String phone = text(request, "customerPhone");
+        String address = text(request, "customerAddress");
+
+        StringBuilder details = new StringBuilder();
+        details.append("Customer: ").append(name).append("\n");
+        if (!phone.isEmpty()) details.append("Phone: ").append(phone).append("\n");
+        details.append("Type: ").append(WorkflowUi.label(type)).append("\n");
+        details.append("Payment: ").append(WorkflowUi.label(paymentMethod)).append("\n");
+        if (!address.isEmpty()) details.append("Address: ").append(address).append("\n");
+        details.append("\nItems:\n");
+        for (Map<String, Object> item : OrderRepository.items(request)) {
+            Number qtyNum = (Number) item.get("quantity");
+            Number priceNum = (Number) item.get("unitPriceCents");
+            long qty = qtyNum == null ? 0 : qtyNum.longValue();
+            long price = priceNum == null ? 0 : priceNum.longValue();
+            details.append("• ").append(qty).append(" × ").append(item.get("productName"))
+                    .append(" (").append(WorkflowUi.money(qty * price)).append(")\n");
+        }
+        details.append("\nTotal: ").append(WorkflowUi.money(totalCents));
+
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Incoming Customer Order")
+                .setMessage(details.toString())
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.customer_accept_order, (d, w) -> acceptRequest(request))
+                .setNeutralButton(R.string.customer_decline_order, (d, w) -> declineRequest(request));
+
+        if (activeDialog != null) activeDialog.dismiss();
+        activeDialog = builder.show();
     }
 
     private void renderDeliveryMetrics() {
@@ -306,9 +437,12 @@ public final class DashboardFragment extends Fragment {
         return Integer.toString(count);
     }
 
+    private static String text(DocumentSnapshot snapshot, String field) {
+        return OrderRepository.text(snapshot, field);
+    }
+
     private static long number(DocumentSnapshot snapshot, String field) {
-        Long number = snapshot.getLong(field);
-        return number == null ? 0 : number;
+        return OrderRepository.number(snapshot, field);
     }
 
     private static long millis(DocumentSnapshot snapshot, String field) {

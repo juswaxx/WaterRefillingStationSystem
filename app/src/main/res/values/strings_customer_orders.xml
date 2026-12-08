@@ -18,6 +18,12 @@
     <string name="customer_role">Customer</string>
     <string name="customer_complete_profile">Complete your customer profile</string>
     <string name="customer_profile_help">Add your name and phone number so the station can contact you about your orders.</string>
+    <string name="customer_setup_profile">Set up profile</string>
+    <string name="customer_hero_title">Water refills</string>
+    <string name="customer_hero_options">Pickup or delivery</string>
+    <string name="customer_catalog_heading">Shop products</string>
+    <string name="customer_product_accessibility">%1$s, %2$s, %3$s</string>
+    <string name="customer_selected_product_unavailable">This product is currently unavailable.</string>
     <string name="customer_place_order">Place an order</string>
     <string name="customer_submit_order">Submit order request</string>
     <string name="customer_submit_success">Order request sent to the station.</string>

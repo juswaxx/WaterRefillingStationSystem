@@ -195,7 +195,7 @@ public final class MainActivity extends AppCompatActivity {
         binding.bottomNavigation.setVisibility(View.GONE);
         binding.toolbar.getMenu().findItem(R.id.action_sign_out).setVisible(true);
         binding.toolbar.setTitle(R.string.customer_dashboard);
-        binding.toolbar.setSubtitle(R.string.customer_role);
+        binding.toolbar.setSubtitle(null);
         sessionReady = true;
         if (changed) {
             getSupportFragmentManager().beginTransaction().setReorderingAllowed(true)

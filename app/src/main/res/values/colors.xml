@@ -15,4 +15,6 @@
     <color name="wr_warning_bg">#FFF4DC</color>
     <color name="wr_warning_text">#714D02</color>
     <color name="wr_success">#086A60</color>
+    <color name="wr_customer_confirmed_bg">#E0F5ED</color>
+    <color name="wr_customer_declined_bg">#FCECE9</color>
 </resources>

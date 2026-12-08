@@ -1,5 +1,6 @@
 package com.example.waterrefillingstationsystem.fragments;
 
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -12,15 +13,19 @@ import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
+import androidx.annotation.ColorRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 
 import com.example.waterrefillingstationsystem.R;
 import com.example.waterrefillingstationsystem.activities.MainActivity;
 import com.example.waterrefillingstationsystem.databinding.FragmentCustomerOrdersBinding;
+import com.example.waterrefillingstationsystem.databinding.ItemCustomerCatalogProductBinding;
+import com.example.waterrefillingstationsystem.databinding.ItemCustomerOrderBinding;
 import com.example.waterrefillingstationsystem.models.OrderState;
 import com.example.waterrefillingstationsystem.models.UserProfile;
 import com.example.waterrefillingstationsystem.repositories.CustomerOrderRepository;
@@ -52,13 +57,16 @@ import java.util.Set;
 
 public final class CustomerOrdersFragment extends Fragment {
     private static final List<String> TYPES = Arrays.asList(OrderState.PICKUP, OrderState.DELIVERY);
+    private static final int PRODUCT_PREVIEW_LIMIT = 6;
 
     private FragmentCustomerOrdersBinding binding;
     private CustomerOrderRepository requests;
     private OrderRepository stationOrders;
     private DocumentSnapshot account;
     private ListenerRegistration listener;
+    private ListenerRegistration catalogListener;
     private AlertDialog activeDialog;
+    private boolean openingCatalog;
     private boolean staff;
     private int generation;
 
@@ -74,6 +82,9 @@ public final class CustomerOrdersFragment extends Fragment {
         super.onViewCreated(view, state);
         requests = new CustomerOrderRepository();
         stationOrders = new OrderRepository(FirebaseFirestore.getInstance());
+        binding.customerHero.setClipToOutline(true);
+        ViewCompat.setAccessibilityHeading(binding.heroHeading, true);
+        ViewCompat.setAccessibilityHeading(binding.catalogHeading, true);
         ViewCompat.setAccessibilityHeading(binding.ordersHeading, true);
         binding.retry.setOnClickListener(ignored -> refresh());
         getParentFragmentManager().setFragmentResultListener("stationSessionReady",
@@ -107,6 +118,11 @@ public final class CustomerOrdersFragment extends Fragment {
     private void clearSession() {
         generation++;
         account = null;
+        openingCatalog = false;
+        if (catalogListener != null) {
+            catalogListener.remove();
+            catalogListener = null;
+        }
         if (listener != null) {
             listener.remove();
             listener = null;
@@ -114,6 +130,11 @@ public final class CustomerOrdersFragment extends Fragment {
         if (activeDialog != null) activeDialog.dismiss();
         if (binding != null) {
             binding.orders.removeAllViews();
+            binding.catalogProducts.removeAllViews();
+            binding.customerCatalog.setVisibility(View.GONE);
+            binding.customerHero.setVisibility(View.GONE);
+            binding.customerEmptyOrders.setVisibility(View.GONE);
+            binding.ordersHeading.setVisibility(View.GONE);
             binding.primaryAction.setVisibility(View.GONE);
             binding.retry.setVisibility(View.GONE);
             binding.message.setVisibility(View.GONE);
@@ -130,6 +151,8 @@ public final class CustomerOrdersFragment extends Fragment {
         int version = generation;
         staff = UserProfile.canOpen(host().role(), R.id.nav_online_requests);
         binding.ordersHeading.setText(staff ? R.string.online_requests : R.string.customer_orders_heading);
+        binding.ordersHeading.setVisibility(staff ? View.VISIBLE : View.GONE);
+        binding.customerHero.setVisibility(staff ? View.GONE : View.VISIBLE);
         message(getString(R.string.customer_loading), false);
         if (staff) {
             observe(requests.pendingRequests(), version);
@@ -149,10 +172,12 @@ public final class CustomerOrdersFragment extends Fragment {
             if (profile.exists()) {
                 account = profile;
                 binding.primaryAction.setText(R.string.customer_place_order);
-                binding.primaryAction.setOnClickListener(view -> openCatalog(version));
+                binding.primaryAction.setOnClickListener(view -> openCatalog(version, null));
+                binding.ordersHeading.setVisibility(View.VISIBLE);
+                observeCatalog(version);
                 observe(requests.customerRequests(profile.getId()), version);
             } else {
-                binding.primaryAction.setText(R.string.customer_complete_profile);
+                binding.primaryAction.setText(R.string.customer_setup_profile);
                 binding.primaryAction.setOnClickListener(view -> editCustomerProfile());
                 message(getString(R.string.customer_profile_help), false);
             }
@@ -164,6 +189,7 @@ public final class CustomerOrdersFragment extends Fragment {
             if (!isCurrent(version)) return;
             if (error != null) {
                 binding.orders.removeAllViews();
+                binding.customerEmptyOrders.setVisibility(View.GONE);
                 message(loadError(error), true);
                 return;
             }
@@ -173,10 +199,12 @@ public final class CustomerOrdersFragment extends Fragment {
             rows.sort(Comparator.comparing((DocumentSnapshot doc) -> doc.getDate("createdAt"),
                     Comparator.nullsLast(Comparator.reverseOrder())));
             binding.orders.removeAllViews();
-            for (DocumentSnapshot request : rows) addRequest(request, version);
-            message(rows.isEmpty()
-                    ? getString(staff ? R.string.online_requests_empty : R.string.customer_orders_empty)
-                    : "", false);
+            for (DocumentSnapshot request : rows) {
+                if (staff) addStaffRequest(request, version);
+                else addCustomerRequest(request, version);
+            }
+            binding.customerEmptyOrders.setVisibility(!staff && rows.isEmpty() ? View.VISIBLE : View.GONE);
+            message(staff && rows.isEmpty() ? getString(R.string.online_requests_empty) : "", false);
         });
     }
 
@@ -199,7 +227,7 @@ public final class CustomerOrdersFragment extends Fragment {
         binding.retry.setVisibility(retry ? View.VISIBLE : View.GONE);
     }
 
-    private void addRequest(DocumentSnapshot request, int version) {
+    private void addStaffRequest(DocumentSnapshot request, int version) {
         MaterialButton row = new MaterialButton(requireContext(), null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -207,11 +235,49 @@ public final class CustomerOrdersFragment extends Fragment {
         row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         row.setMinHeight(Math.round(64 * row.getResources().getDisplayMetrics().density));
         row.setText(getString(R.string.customer_order_button,
-                staff ? text(request, "customerName") : WorkflowUi.label(text(request, "type")),
+                text(request, "customerName"),
                 WorkflowUi.money(OrderRepository.number(request, "totalCents")), requestStatus(request),
                 WorkflowUi.date(request)));
         row.setOnClickListener(view -> showRequest(request, version));
         binding.orders.addView(row);
+    }
+
+    private void addCustomerRequest(DocumentSnapshot request, int version) {
+        ItemCustomerOrderBinding card = ItemCustomerOrderBinding.inflate(
+                getLayoutInflater(), binding.orders, false);
+        String type = text(request, "type");
+        String label = WorkflowUi.label(type);
+        String amount = WorkflowUi.money(OrderRepository.number(request, "totalCents"));
+        String date = WorkflowUi.date(request);
+        String status = requestStatus(request);
+        card.orderIcon.setImageResource(OrderState.DELIVERY.equals(type)
+                ? R.drawable.wr_ic_delivery : R.drawable.wr_ic_orders);
+        card.orderType.setText(label);
+        card.orderTotal.setText(amount);
+        card.orderDate.setText(date);
+        card.orderStatus.setText(status);
+        switch (text(request, "status")) {
+            case CustomerOrderRepository.CONFIRMED:
+                tintStatus(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_success);
+                break;
+            case CustomerOrderRepository.DECLINED:
+                tintStatus(card.orderStatus, R.color.wr_customer_declined_bg, R.color.wr_danger);
+                break;
+            default:
+                tintStatus(card.orderStatus, R.color.wr_warning_bg, R.color.wr_warning_text);
+                break;
+        }
+        card.getRoot().setContentDescription(getString(R.string.customer_order_button, label, amount, status, date));
+        card.getRoot().setOnClickListener(view -> showRequest(request, version));
+        binding.orders.addView(card.getRoot());
+    }
+
+    private void tintStatus(TextView status, @ColorRes int background, @ColorRes int foreground) {
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor(ContextCompat.getColor(requireContext(), background));
+        pill.setCornerRadius(24 * getResources().getDisplayMetrics().density);
+        status.setBackground(pill);
+        status.setTextColor(ContextCompat.getColor(requireContext(), foreground));
     }
 
     private String requestStatus(DocumentSnapshot request) {
@@ -296,29 +362,84 @@ public final class CustomerOrdersFragment extends Fragment {
         });
     }
 
-    private void openCatalog(int version) {
+    private void observeCatalog(int version) {
+        catalogListener = stationOrders.activeProducts().addSnapshotListener(MetadataChanges.INCLUDE,
+                (snapshot, error) -> {
+                    if (!isCurrent(version)) return;
+                    if (error != null) {
+                        binding.catalogProducts.removeAllViews();
+                        binding.customerCatalog.setVisibility(View.GONE);
+                        return;
+                    }
+                    if (snapshot == null || snapshot.getMetadata().isFromCache()) return;
+
+                    List<DocumentSnapshot> products = availableProducts(snapshot.getDocuments());
+                    binding.catalogProducts.removeAllViews();
+                    for (int i = 0; i < Math.min(products.size(), PRODUCT_PREVIEW_LIMIT); i++) {
+                        addCatalogProduct(products.get(i), version);
+                    }
+                    binding.customerCatalog.setVisibility(products.isEmpty() ? View.GONE : View.VISIBLE);
+                });
+    }
+
+    private void addCatalogProduct(DocumentSnapshot product, int version) {
+        ItemCustomerCatalogProductBinding card = ItemCustomerCatalogProductBinding.inflate(
+                getLayoutInflater(), binding.catalogProducts, false);
+        String name = text(product, "name");
+        String size = text(product, "containerSize");
+        String price = WorkflowUi.money(OrderRepository.number(product, "priceCents"));
+        card.productName.setText(name);
+        card.productSize.setText(size);
+        card.productPrice.setText(price);
+        card.getRoot().setContentDescription(getString(R.string.customer_product_accessibility, name, size, price));
+        card.getRoot().setOnClickListener(view -> openCatalog(version, product.getId()));
+        binding.catalogProducts.addView(card.getRoot());
+    }
+
+    private static List<DocumentSnapshot> availableProducts(List<DocumentSnapshot> snapshots) {
+        List<DocumentSnapshot> products = new ArrayList<>();
+        for (DocumentSnapshot product : snapshots) {
+            if (OrderRepository.number(product, "quantity") > 0) products.add(product);
+        }
+        products.sort(Comparator.comparing(product -> text(product, "name"), String.CASE_INSENSITIVE_ORDER));
+        return products;
+    }
+
+    private void openCatalog(int version, @Nullable String productId) {
+        if (!isCurrent(version) || account == null || openingCatalog) return;
+        openingCatalog = true;
         binding.primaryAction.setEnabled(false);
         stationOrders.activeProducts().get(Source.SERVER).addOnCompleteListener(task -> {
             if (!isCurrent(version)) return;
+            openingCatalog = false;
             binding.primaryAction.setEnabled(true);
             if (!task.isSuccessful()) {
                 notifyUser(WorkflowUi.error(task.getException()));
                 return;
             }
-            List<DocumentSnapshot> products = new ArrayList<>();
-            for (DocumentSnapshot product : task.getResult().getDocuments()) {
-                if (OrderRepository.number(product, "quantity") > 0) products.add(product);
-            }
-            products.sort(Comparator.comparing(product -> text(product, "name"), String.CASE_INSENSITIVE_ORDER));
+            List<DocumentSnapshot> products = availableProducts(task.getResult().getDocuments());
             if (products.isEmpty()) {
                 notifyUser(getString(R.string.customer_catalog_empty));
                 return;
             }
-            editRequest(products);
+            int selected = 0;
+            if (productId != null) {
+                for (int i = 0; i < products.size(); i++) {
+                    if (productId.equals(products.get(i).getId())) {
+                        selected = i + 1;
+                        break;
+                    }
+                }
+                if (selected == 0) {
+                    notifyUser(getString(R.string.customer_selected_product_unavailable));
+                    return;
+                }
+            }
+            editRequest(products, selected);
         });
     }
 
-    private void editRequest(List<DocumentSnapshot> products) {
+    private void editRequest(List<DocumentSnapshot> products, int firstProductPosition) {
         CatalogForm form = new CatalogForm(requireContext());
         form.note(getString(R.string.customer_payment_info));
         Spinner type = addChoices(form, getString(R.string.customer_order_type), labels(TYPES));
@@ -339,6 +460,7 @@ public final class CustomerOrdersFragment extends Fragment {
             itemChoices.add(addChoices(form, getString(R.string.customer_select_product_number, i + 1), productLabels));
             quantities.add(form.field(R.string.customer_quantity, "1", InputType.TYPE_CLASS_NUMBER, 7));
         }
+        itemChoices.get(0).setSelection(firstProductPosition);
         TextView subtotal = new TextView(requireContext());
         form.add(subtotal);
         Runnable updateTotal = () -> {

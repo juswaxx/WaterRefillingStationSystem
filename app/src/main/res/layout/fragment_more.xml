@@ -19,6 +19,10 @@
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:minHeight="56dp" android:text="@string/nav_users" app:icon="@drawable/wr_ic_people" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/station_settings"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:minHeight="56dp" android:text="@string/catalog_station_settings" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

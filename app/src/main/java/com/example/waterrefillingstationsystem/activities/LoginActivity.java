@@ -48,7 +48,8 @@ public final class LoginActivity extends AppCompatActivity {
         authEvents = auth -> {
             if (auth.getCurrentUser() != null && !navigating && !isFinishing()) {
                 navigating = true;
-                startActivity(new Intent(this, MainActivity.class));
+                startActivity(new Intent(this, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                 finish();
             }
         };

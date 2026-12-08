@@ -8,7 +8,6 @@ if (file("google-services.json").isFile) {
 }
 
 android {
-    enableKotlin = false
     namespace = "com.example.waterrefillingstationsystem"
     compileSdk {
         version = release(37)

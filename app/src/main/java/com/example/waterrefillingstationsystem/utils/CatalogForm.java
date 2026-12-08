@@ -79,6 +79,14 @@ public final class CatalogForm {
             return text == null ? "" : text.toString().trim();
         }
 
+        public void setValue(String value) {
+            binding.fieldValue.setText(value);
+        }
+
+        public void setEnabled(boolean enabled) {
+            binding.getRoot().setEnabled(enabled);
+        }
+
         public boolean validate(Predicate<String> predicate, @StringRes int error) {
             if (predicate.test(value())) {
                 return true;

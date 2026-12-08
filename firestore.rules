@@ -3,6 +3,8 @@ rules_version = '2';
 // WaterRefill uses one station per Firebase project. All listed fields are required.
 // users/{uid}: name/email strings, role ADMIN|STAFF|DELIVERY, active boolean,
 //   createdAt (immutable) and updatedAt timestamps. The document ID is the Auth UID.
+// couriers/{uid}: name string, mirrored from an active delivery profile.
+// settings/station: name and contactPhone strings, updatedAt timestamp.
 // customers/{id}: name/phone/address strings, active boolean, createdAt (immutable), updatedAt.
 // products/{id}: name/description/containerSize strings, priceCents/quantity/lowStockThreshold
 //   integers, active boolean, lastStockLogId string, createdAt (immutable), updatedAt.
@@ -30,6 +32,10 @@ service cloud.firestore {
 
     function userPath(id) {
       return /databases/$(database)/documents/users/$(id);
+    }
+
+    function courierPath(uid) {
+      return /databases/$(database)/documents/couriers/$(uid);
     }
 
     function customerPath(id) {
@@ -121,6 +127,27 @@ service cloud.firestore {
         textBetween(d.name, 2, 100) && isEmail(d.email) &&
         d.role in ['ADMIN', 'STAFF', 'DELIVERY'] && d.active is bool &&
         isEventTimestamp(d);
+    }
+
+    function isActiveCourier(profile) {
+      return profile.role == 'DELIVERY' && profile.active == true;
+    }
+
+    function isValidCourier(d, profile) {
+      return hasFields(d, ['name']) && textBetween(d.name, 2, 100) &&
+        isActiveCourier(profile) && d.name == profile.name;
+    }
+
+    function courierDirectoryMatches(uid, profile) {
+      return isActiveCourier(profile)
+        ? isValidCourier(getAfter(courierPath(uid)).data, profile)
+        : !existsAfter(courierPath(uid));
+    }
+
+    function isValidStationSettings(d) {
+      return hasFields(d, ['name', 'contactPhone', 'updatedAt']) &&
+        textBetween(d.name, 2, 100) &&
+        (d.contactPhone == '' || isPhone(d.contactPhone)) && d.updatedAt == request.time;
     }
 
     function isValidCustomer(d) {
@@ -331,7 +358,7 @@ service cloud.firestore {
         (changedOnly(['paymentStatus', 'updatedAt']) && before.status != 'CANCELLED' &&
           before.paymentStatus == 'UNPAID' && after.paymentStatus == 'PAID' && isOperator()) ||
         (changedOnly(['assignedTo', 'updatedAt']) && isId(after.assignedTo) &&
-          isAdmin() && validAssignment(before, after));
+          isOperator() && validAssignment(before, after));
     }
 
     match /users/{uid} {
@@ -340,9 +367,24 @@ service cloud.firestore {
       allow get: if isOwner(uid) || isAdmin();
       allow list: if isAdmin();
       allow create: if isAdmin() && !isOwner(uid) && isId(uid) &&
-        isValidUser(request.resource.data) && request.resource.data.createdAt == request.time;
+        isValidUser(request.resource.data) && request.resource.data.createdAt == request.time &&
+        courierDirectoryMatches(uid, request.resource.data);
       allow update: if isAdmin() && !isOwner(uid) && isValidUser(request.resource.data) &&
-        uidNotModified('createdAt');
+        uidNotModified('createdAt') && courierDirectoryMatches(uid, request.resource.data);
+    }
+
+    match /couriers/{uid} {
+      // Assignment only needs the employee's name and the document ID.
+      allow get, list: if isOperator();
+      allow create, update: if isAdmin() && !isOwner(uid) && isId(uid) &&
+        isValidCourier(request.resource.data, getAfter(userPath(uid)).data);
+      allow delete: if isAdmin() && !isOwner(uid) &&
+        !isActiveCourier(getAfter(userPath(uid)).data);
+    }
+
+    match /settings/station {
+      allow get: if isAdmin();
+      allow create, update: if isAdmin() && isValidStationSettings(request.resource.data);
     }
 
     match /customers/{id} {

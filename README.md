@@ -6,8 +6,8 @@ WaterRefill is a Water Refilling Station Management System for an Event-Driven P
 
 | Role | Available workflows |
 | --- | --- |
-| Administrator | View station dashboard and sales reports, authorize team accounts, manage customers and products, adjust stock, process orders, record payments, and assign or reassign deliveries. |
-| Staff | View the operational dashboard, manage customers, create walk-in, pickup, and delivery orders, process orders, record payments, and view available inventory and delivery operations. |
+| Administrator | View the station dashboard and sales reports, manage team accounts, customers, products, stock, orders, payments, deliveries, and station settings. |
+| Staff | View the operational dashboard, manage customers, create and process orders, record payments, monitor inventory, and assign or reassign deliveries. |
 | Delivery personnel | View their assigned deliveries and related contact details, mark an assigned delivery out for delivery, confirm its completion, and view their delivery history. |
 
 The app has a splash screen, email and password sign-in, password visibility and reset, a persisted Firebase session, and logout confirmation. Navigation reflects the current Firestore role. A disabled or missing profile gates access even when the Firebase Authentication account exists. Customer and product deactivation preserves order history. Low-stock alerts use each active product's stored quantity and threshold.
@@ -38,7 +38,7 @@ firestore.indexes.json              Composite indexes
 gradle/libs.versions.toml            Dependency versions
 ```
 
-The application ID is `com.example.waterrefillingstationsystem`. The app targets SDK 37, supports Android 7.0 and newer, and uses the existing Gradle wrapper and configured Gradle daemon JDK. The app module disables AGP's built-in Kotlin compilation because its source is Java. [Android Gradle Plugin documentation](https://developer.android.com/build/migrate-to-built-in-kotlin)
+The application ID is `com.example.waterrefillingstationsystem`. The app targets SDK 37, supports Android 7.0 and newer, and uses the existing Gradle wrapper and configured Gradle daemon JDK. The app uses Java source and keeps AGP's built-in Kotlin support enabled so Gradle selects Android variants of Kotlin dependencies. [Android Gradle Plugin documentation](https://developer.android.com/build/migrate-to-built-in-kotlin)
 
 ## Connect a Firebase project
 
@@ -70,9 +70,9 @@ The application ID is `com.example.waterrefillingstationsystem`. The app targets
 
 ### Onboard staff and delivery personnel
 
-1. A Firebase project owner creates an email/password identity in **Authentication → Users** and copies its UID. The operator can use **Forgot password?** to set a password through their email.
-2. A WaterRefill administrator opens **More → Team accounts → Add account**. Enter that UID, the account name and email, and the intended role. Saving creates the active Firestore authorization profile.
-3. The operator signs in and receives the navigation for their role. Administrators can later change another profile's role or deactivate its app access. Use Firebase Authentication to manage the underlying identity and its credentials.
+1. A WaterRefill administrator opens **More → Team accounts → Add account** and enters the employee’s name, email, and role. Leave the UID blank to create an employee sign-in. For an account that already exists in Firebase Authentication, enter its UID.
+2. A new employee uses **Forgot password?** on the shared sign-in screen to set their password. Signing in then opens the dashboard for their assigned role.
+3. Administrators can change another employee’s role and deactivate or restore that employee’s station access from **Team accounts**. They can update the station name and contact number under **More → Station settings**.
 
 ## Firestore data model
 
@@ -81,6 +81,8 @@ Document IDs are the record identifiers. Related records use string IDs, includi
 | Collection and ID | Fields |
 | --- | --- |
 | `users/{uid}` | `name`, `email`, `role` (`ADMIN`, `STAFF`, `DELIVERY`), `active` (boolean), `createdAt`, `updatedAt`. The ID is a Firebase Authentication UID. |
+| `couriers/{uid}` | `name` (active courier name, mirrored when an administrator changes access). |
+| `settings/station` | `name`, `contactPhone` (optional value), `updatedAt` (timestamp). |
 | `customers/{customerId}` | `name`, `phone`, `address`, `active` (boolean), `createdAt` (registration time), `updatedAt`. |
 | `products/{productId}` | `name`, `description`, `containerSize`, `priceCents`, `quantity`, `lowStockThreshold`, `active` (boolean), `lastStockLogId`, `createdAt`, `updatedAt`. `lastStockLogId` is empty until the first stock movement. |
 | `orders/{orderId}` | `customerId`, `customerName`, `customerPhone`, `customerAddress`, `items` (line item array), `totalCents`, `type`, `paymentMethod`, `paymentStatus`, `status`, `assignedTo` (courier UID or empty string), `notes`, `createdBy` (operator UID), `createdAt`, `updatedAt`. An anonymous walk-in stores an empty customer ID, phone and address. |
@@ -96,7 +98,7 @@ The included composite index supports the delivery list filtered by `assignedTo`
 
 - An order starts **Pending** and **Unpaid**. Saving reserves stock in the same transaction as the order and its inventory log entries. The repository reads the current products, validates availability and the catalog price, and prevents negative stock. Repeating a submitted action reuses its order or event ID.
 - A pickup progresses through **Processing → Ready for Pickup → Completed**. An assigned delivery progresses through **Processing → Out for Delivery → Completed**. Walk-ins can be completed from **Pending** or **Processing**. Eligible unpaid orders can be cancelled and the same transaction restores their reserved stock.
-- An administrator can assign or reassign a pending or processing delivery to an active delivery account. The assignment and subsequent status or payment changes update the delivery mirror in the same Firestore transaction. Delivery personnel can perform the dispatch and completion actions on their own assignments.
+- An administrator or staff member can assign or reassign a pending or processing delivery to an active delivery account. The assignment and subsequent status or payment changes update the delivery mirror in the same Firestore transaction. Delivery personnel can perform the dispatch and completion actions on their own assignments.
 - **Record payment** changes **Unpaid** to **Paid**. The sale is recorded when the order becomes both paid and completed, regardless of which event happens first. Its document ID is the order ID, so one order contributes at most one sale. Cancelled and unpaid orders are excluded from revenue.
 - Sales reports group by the transaction timestamp in **Asia/Manila**. Today spans the local calendar day, the week runs Monday through Sunday, and the month uses calendar boundaries. Custom ranges include both selected dates. Reports show revenue, completed paid transaction count, transaction details, and best-selling products ranked by units.
 - A stock alert appears when an active product's available quantity is at or below its low-stock threshold. Administrators can add or remove stock through audited adjustments and can change product metadata independently of quantity.
@@ -109,7 +111,7 @@ Repositories translate actions into Firebase calls. Authentication callbacks res
 
 ## Security rules
 
-The complete rules are in [firestore.rules](firestore.rules), and [firebase.json](firebase.json) maps the deployment to that file. Rules check the authenticated UID and active role for each protected operation. Staff and delivery personnel can read their own profiles. Only authorized administrators can manage other profiles and read the sales ledger. Order, inventory, delivery, and sale rules validate their related records within the same atomic operation. Orders can only use active customers and current product data at creation. A courier can query assigned deliveries and access their associated order only while assigned. Client deletion of business records is denied, with customer and product deactivation retaining history. [Firestore rules and atomic writes](https://firebase.google.com/docs/firestore/manage-data/transactions)
+The complete rules are in [firestore.rules](firestore.rules), and [firebase.json](firebase.json) maps the deployment to that file. Rules check the authenticated UID and active role for each protected operation. Staff and delivery personnel can read their own profiles. The courier directory gives operators only names and account IDs for assignment. Only authorized administrators can manage other profiles, read the sales ledger, and edit station settings. Order, inventory, delivery, and sale rules validate their related records within the same atomic operation. Orders can only use active customers and current product data at creation. A courier can query assigned deliveries and access their associated order only while assigned. Client deletion of business records is denied, with customer and product deactivation retaining history. [Firestore rules and atomic writes](https://firebase.google.com/docs/firestore/manage-data/transactions)
 
 ## Build and test
 
@@ -119,12 +121,12 @@ In Android Studio, install Android SDK 37 through SDK Manager and sync the proje
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
 ```
 
-The expected debug APK location is `app/build/outputs/apk/debug/app-debug.apk`. Unit tests cover order transitions, sale eligibility, report aggregation, and Manila date boundaries. With an Android emulator or device connected, `.\gradlew.bat :app:connectedDebugAndroidTest` runs the startup test for the setup screen when Firebase configuration is absent.
+The expected debug APK location is `app/build/outputs/apk/debug/app-debug.apk`. Unit tests cover order transitions, sale eligibility, report aggregation, Manila date boundaries, and role navigation. With an Android emulator or device connected, `.\gradlew.bat :app:connectedDebugAndroidTest` runs the launcher test.
 
 For local rule experiments, the repository defines Authentication and Firestore emulator ports in `firebase.json`. The Android app uses the Firebase project supplied by `google-services.json`. Local emulator clients must explicitly connect to emulator endpoints before making requests. [Connect to the Firestore emulator](https://firebase.google.com/docs/emulator-suite/connect_firestore)
 
 ```powershell
-npx -y firebase-tools@latest emulators:start --only "auth,firestore" --project demo-waterrefill
+npx -y firebase-tools@latest emulators:exec --only "auth,firestore" --project demo-waterrefill "node --test tests/firestore-roles.test.mjs"
 ```
 
 ### Verification results
@@ -145,7 +147,7 @@ npx -y firebase-tools@latest emulators:start --only "auth,firestore" --project d
 
 ## Operational limits
 
-- The data model represents one station per Firebase project. Team onboarding requires an existing Firebase Authentication identity.
+- The data model represents one station per Firebase project. For active delivery profiles created before the courier directory was added, open each profile in **Team accounts** and save it once to populate the assignment list.
 - An order has up to three distinct products so every stock movement can be checked within Firestore's atomic rules evaluation limits. An order's line items and contact snapshot are fixed after creation. To correct an unpaid order, cancel it and create a new one.
 - Payment recording tracks settlement performed outside the app. Refunds and payment reversals are outside the supported workflow.
 - Inventory and order mutations require a network connection. Reports aggregate the records returned in the selected period on the device, so a large station history can increase Firestore reads.

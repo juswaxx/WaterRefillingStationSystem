@@ -13,6 +13,8 @@ import com.example.waterrefillingstationsystem.R;
 import com.example.waterrefillingstationsystem.adapters.CatalogAdapter;
 import com.example.waterrefillingstationsystem.databinding.ItemCatalogRoleBinding;
 import com.example.waterrefillingstationsystem.models.CatalogRecord;
+import com.example.waterrefillingstationsystem.repositories.CatalogRepository;
+import com.example.waterrefillingstationsystem.repositories.SessionRepository;
 import com.example.waterrefillingstationsystem.utils.CatalogForm;
 
 public final class UsersFragment extends CatalogFragment {
@@ -67,7 +69,7 @@ public final class UsersFragment extends CatalogFragment {
         if (create) {
             form.note(getString(R.string.catalog_user_onboard_hint));
         }
-        CatalogForm.Field userId = create ? form.field(R.string.catalog_user_uid, "",
+        CatalogForm.Field userId = create ? form.field(R.string.catalog_user_optional_uid, "",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 128) : null;
         CatalogForm.Field name = form.field(R.string.catalog_name, create ? "" : original.name(),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, 100);
@@ -98,7 +100,7 @@ public final class UsersFragment extends CatalogFragment {
         AlertDialog dialog = showForm(create ? R.string.catalog_user_add : R.string.catalog_user_edit, form.view());
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             boolean uidValid = userId == null || userId.validate(value ->
-                    !value.equals(uid()) && value.matches("[A-Za-z0-9_-]{1,128}"),
+                    value.isEmpty() || (!value.equals(uid()) && value.matches("[A-Za-z0-9_-]{1,128}")),
                     R.string.catalog_invalid_uid);
             boolean nameValid = name.validate(value -> value.length() >= 2, R.string.catalog_invalid_name);
             boolean emailValid = email.validate(value -> Patterns.EMAIL_ADDRESS.matcher(value).matches(),
@@ -106,8 +108,24 @@ public final class UsersFragment extends CatalogFragment {
             int selected = choice.catalogRoleSpinner.getSelectedItemPosition();
             choice.catalogRoleError.setVisibility(selected > 0 ? View.GONE : View.VISIBLE);
             if (uidValid && nameValid && emailValid && selected > 0) {
-                submit(dialog, repository().saveUser(create ? userId.value() : original.id(),
-                        name.value(), email.value(), ROLES[selected], create));
+                CatalogRepository catalog = repository();
+                String displayName = name.value();
+                String accountEmail = email.value();
+                String role = ROLES[selected];
+                if (create && userId.value().isEmpty()) {
+                    submit(dialog, new SessionRepository().createEmployeeIdentity(requireContext(), accountEmail)
+                            .onSuccessTask(id -> {
+                                // Retain the UID if the profile write needs to be retried.
+                                userId.setValue(id);
+                                userId.setEnabled(false);
+                                email.setValue(accountEmail);
+                                email.setEnabled(false);
+                                return catalog.saveUser(id, displayName, accountEmail, role, true);
+                            }));
+                } else {
+                    submit(dialog, catalog.saveUser(create ? userId.value() : original.id(),
+                            displayName, accountEmail, role, create));
+                }
             }
         });
     }

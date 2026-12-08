@@ -7,6 +7,7 @@ import android.view.View;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 
 import com.example.waterrefillingstationsystem.R;
@@ -42,7 +43,6 @@ public final class MainActivity extends AppCompatActivity {
     private int sessionRequest;
     private int destination = R.id.nav_dashboard;
     private int displayedPage;
-    private boolean routingToLogin;
     private boolean sessionReady;
     private Fragment.SavedState restoredOrderState;
     private String restoredOrderUid;
@@ -56,6 +56,7 @@ public final class MainActivity extends AppCompatActivity {
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
         Ui.applyWindowInsets(binding.getRoot());
+        ViewCompat.setAccessibilityHeading(binding.welcomeTitle, true);
         if (savedInstanceState != null) {
             destination = savedInstanceState.getInt(DESTINATION, destination);
             restoredOrderState = savedInstanceState.getParcelable("orderState");
@@ -64,19 +65,21 @@ public final class MainActivity extends AppCompatActivity {
         }
 
         if (FirebaseApp.getApps(this).isEmpty()) {
-            returnToLogin();
+            showWelcome();
             return;
         }
         sessions = new SessionRepository();
         authEvents = auth -> {
             FirebaseUser current = auth.getCurrentUser();
             if (current == null) {
-                returnToLogin();
-            } else if (checkedUid != null && !checkedUid.equals(current.getUid())) {
+                if (checkedUid != null) showWelcome();
+            } else if (!current.getUid().equals(checkedUid)) {
                 checkProfile();
             }
         };
 
+        binding.welcomeSignIn.setOnClickListener(view -> startActivity(
+                new Intent(this, LoginActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)));
         binding.profileRetry.setOnClickListener(view -> checkProfile());
         binding.profileSignOut.setOnClickListener(view -> confirmLogout());
         binding.toolbar.setOnMenuItemClickListener(item -> {
@@ -101,7 +104,7 @@ public final class MainActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
-        if (sessions == null || routingToLogin) return;
+        if (sessions == null) return;
         sessions.auth().addAuthStateListener(authEvents);
         checkProfile();
     }
@@ -134,10 +137,10 @@ public final class MainActivity extends AppCompatActivity {
     public boolean isSessionReady() { return sessionReady; }
 
     private void checkProfile() {
-        if (routingToLogin || getSupportFragmentManager().isStateSaved()) return;
+        if (isFinishing() || getSupportFragmentManager().isStateSaved()) return;
         FirebaseUser current = sessions.auth().getCurrentUser();
         if (current == null) {
-            returnToLogin();
+            showWelcome();
             return;
         }
 
@@ -191,6 +194,7 @@ public final class MainActivity extends AppCompatActivity {
         binding.accessGate.setVisibility(View.GONE);
         binding.content.setVisibility(View.VISIBLE);
         binding.bottomNavigation.setVisibility(View.VISIBLE);
+        binding.toolbar.getMenu().findItem(R.id.action_sign_out).setVisible(true);
         binding.toolbar.setSubtitle(next.roleLabel());
         boolean unlocked = !sessionReady || changed;
         sessionReady = true;
@@ -200,6 +204,10 @@ public final class MainActivity extends AppCompatActivity {
 
     private void lock(String message) {
         showGate(message, false, true);
+        clearProfile();
+    }
+
+    private void clearProfile() {
         profile = null;
         displayedPage = 0;
         Fragment previous = getSupportFragmentManager().findFragmentById(R.id.content);
@@ -215,22 +223,20 @@ public final class MainActivity extends AppCompatActivity {
         }
         binding.toolbar.setTitle(R.string.app_name);
         binding.toolbar.setSubtitle(null);
+        binding.toolbar.getMenu().findItem(R.id.action_sign_out).setVisible(false);
         binding.content.setVisibility(View.GONE);
         binding.bottomNavigation.setVisibility(View.GONE);
         binding.accessGate.setVisibility(View.VISIBLE);
+        binding.welcomeTitle.setVisibility(View.GONE);
+        binding.welcomeSignIn.setVisibility(View.GONE);
         binding.profileProgress.setVisibility(loading ? View.VISIBLE : View.GONE);
         binding.profileRetry.setVisibility(retry ? View.VISIBLE : View.GONE);
-        binding.profileSignOut.setVisibility(loading ? View.GONE : View.VISIBLE);
+        binding.profileSignOut.setVisibility(retry ? View.VISIBLE : View.GONE);
         binding.profileMessage.setText(message);
     }
 
     private boolean isAllowed(int page) {
-        if (profile == null) return false;
-        if (page == R.id.nav_dashboard || page == R.id.nav_deliveries) return true;
-        if (UserProfile.DELIVERY.equals(role())) return false;
-        if (page == R.id.nav_orders || page == R.id.nav_customers || page == R.id.nav_products) return true;
-        return UserProfile.ADMIN.equals(role())
-                && (page == R.id.nav_reports || page == R.id.nav_users || page == R.id.nav_more);
+        return UserProfile.canOpen(role(), page);
     }
 
     public boolean navigate(int page) {
@@ -303,18 +309,24 @@ public final class MainActivity extends AppCompatActivity {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.sign_out, (dialog, which) -> {
                     sessions.auth().signOut();
-                    returnToLogin();
+                    showWelcome();
                 })
                 .show();
     }
 
-    private void returnToLogin() {
-        if (routingToLogin || isFinishing()) return;
-        routingToLogin = true;
+    private void showWelcome() {
+        sessionRequest++;
         removeProfileListener();
-        startActivity(new Intent(this, LoginActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-        finish();
+        checkedUid = null;
+        destination = R.id.nav_dashboard;
+        restoredOrderState = null;
+
+        boolean canSignIn = sessions != null;
+        int message = canSignIn ? R.string.login_description : R.string.firebase_setup_needed;
+        showGate(getString(message), false, false);
+        clearProfile();
+        binding.welcomeTitle.setVisibility(View.VISIBLE);
+        binding.welcomeSignIn.setVisibility(canSignIn ? View.VISIBLE : View.GONE);
     }
 
     private void removeProfileListener() {

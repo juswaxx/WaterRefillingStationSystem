@@ -46,9 +46,12 @@ public final class OrderRepository {
         return db.collection("products").whereEqualTo("active", true);
     }
 
-    public Query couriers() {
-        return db.collection("users").whereEqualTo("role", OrderState.DELIVERY)
-                .whereEqualTo("active", true);
+    public Query couriers(boolean administrator) {
+        if (administrator) {
+            return db.collection("users").whereEqualTo("role", OrderState.DELIVERY)
+                    .whereEqualTo("active", true);
+        }
+        return db.collection("couriers");
     }
 
     public String newOrderId() {
@@ -169,10 +172,6 @@ public final class OrderRepository {
             require(current.equals(expected), "This assignment changed. Reopen the order and try again.");
             require(OrderState.canAssign(text(order, "type"), text(order, "status"), false),
                     "An order can only be assigned before dispatch.");
-            DocumentSnapshot user = transaction.get(row("users", assignee));
-            require(user.exists() && Boolean.TRUE.equals(user.getBoolean("active"))
-                    && OrderState.DELIVERY.equals(text(user, "role")),
-                    "This delivery account is no longer available.");
             return Collections.singletonMap("assignedTo", assignee);
         });
     }

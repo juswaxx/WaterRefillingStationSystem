@@ -7,7 +7,10 @@ import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.Query;
+import com.google.firebase.firestore.Source;
+import com.google.firebase.firestore.Transaction;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -120,25 +123,62 @@ public final class CatalogRepository {
         fields.put("email", email);
         fields.put("role", role);
         fields.put("updatedAt", FieldValue.serverTimestamp());
-        if (!create) {
-            return update(user, fields);
-        }
-
-        addCreationFields(fields);
         return db.runTransaction(tx -> {
-            if (tx.get(user).exists()) {
-                throw new FirebaseFirestoreException("Account already onboarded.", ALREADY_EXISTS);
+            DocumentSnapshot current = tx.get(user);
+            if (create) {
+                if (current.exists()) {
+                    throw new FirebaseFirestoreException("Account already onboarded.", ALREADY_EXISTS);
+                }
+                addCreationFields(fields);
+                tx.set(user, fields);
+            } else {
+                if (!current.exists()) {
+                    throw new FirebaseFirestoreException("Account unavailable.", NOT_FOUND);
+                }
+                tx.update(user, fields);
             }
-            tx.set(user, fields);
+            syncCourier(tx, uid, name, role, create || Boolean.TRUE.equals(current.getBoolean("active")));
             return null;
         });
+    }
+
+    public Task<DocumentSnapshot> stationSettings() {
+        return db.collection("settings").document("station").get(Source.SERVER);
+    }
+
+    public Task<Void> saveStationSettings(String name, String contactPhone) {
+        Map<String, Object> settings = new HashMap<>();
+        settings.put("name", name);
+        settings.put("contactPhone", contactPhone);
+        settings.put("updatedAt", FieldValue.serverTimestamp());
+        return db.collection("settings").document("station").set(settings);
     }
 
     public Task<Void> setActive(String collection, String id, boolean active) {
         Map<String, Object> fields = new HashMap<>();
         fields.put("active", active);
         fields.put("updatedAt", FieldValue.serverTimestamp());
-        return update(db.collection(collection).document(id), fields);
+        DocumentReference document = db.collection(collection).document(id);
+        if (!"users".equals(collection)) return update(document, fields);
+
+        return db.runTransaction(tx -> {
+            DocumentSnapshot user = tx.get(document);
+            if (!user.exists()) {
+                throw new FirebaseFirestoreException("Account unavailable.", NOT_FOUND);
+            }
+            tx.update(document, fields);
+            syncCourier(tx, id, user.getString("name"), user.getString("role"), active);
+            return null;
+        });
+    }
+
+    private void syncCourier(Transaction tx, String uid, String name, String role, boolean active) {
+        DocumentReference courier = db.collection("couriers").document(uid);
+        if (active && "DELIVERY".equals(role)) {
+            tx.set(courier, Collections.singletonMap("name", name));
+        } else {
+            tx.delete(courier);
+        }
     }
 
     private Task<Void> update(DocumentReference document, Map<String, Object> fields) {

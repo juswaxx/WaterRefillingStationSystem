@@ -1,5 +1,6 @@
 package com.example.waterrefillingstationsystem.models;
 
+import com.example.waterrefillingstationsystem.R;
 import com.google.firebase.firestore.DocumentSnapshot;
 
 public final class UserProfile {
@@ -18,14 +19,26 @@ public final class UserProfile {
     }
 
     public static UserProfile authorized(DocumentSnapshot document) {
-        String role = document.getString("role");
-        if (!Boolean.TRUE.equals(document.getBoolean("active"))
+        Object role = document.get("role");
+        if (!Boolean.TRUE.equals(document.get("active"))
                 || !(ADMIN.equals(role) || STAFF.equals(role) || DELIVERY.equals(role))) {
             return null;
         }
         String name = document.getString("name");
         return new UserProfile(document.getId(),
-                name == null || name.trim().isEmpty() ? "Team member" : name.trim(), role);
+                name == null || name.trim().isEmpty() ? "Team member" : name.trim(), (String) role);
+    }
+
+    public static boolean canOpen(String role, int page) {
+        boolean operator = ADMIN.equals(role) || STAFF.equals(role);
+        if (page == R.id.nav_dashboard || page == R.id.nav_deliveries) {
+            return operator || DELIVERY.equals(role);
+        }
+        if (page == R.id.nav_orders || page == R.id.nav_customers || page == R.id.nav_products) {
+            return operator;
+        }
+        return ADMIN.equals(role)
+                && (page == R.id.nav_reports || page == R.id.nav_users || page == R.id.nav_more);
     }
 
     public String roleLabel() {

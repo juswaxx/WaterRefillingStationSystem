@@ -75,10 +75,14 @@
     <string name="catalog_user_search">Search by name, email, role, or UID</string>
     <string name="catalog_user_empty">No team accounts to display.</string>
     <string name="catalog_user_edit">Edit account</string>
-    <string name="catalog_user_uid">Firebase Authentication UID</string>
+    <string name="catalog_user_optional_uid">Existing Firebase UID (optional)</string>
     <string name="catalog_user_email">Account email</string>
     <string name="catalog_user_role">Account role</string>
-    <string name="catalog_user_onboard_hint">Create the identity in Firebase Authentication first, then enter its UID to grant WaterRefill access.</string>
+    <string name="catalog_user_onboard_hint">Leave the UID blank to create a sign-in. The employee can set their password using Forgot password on the sign-in screen.</string>
+    <string name="catalog_auth_email_exists">This email already has a Firebase sign-in. Enter its Authentication UID to assign station access.</string>
+    <string name="catalog_station_settings">Station settings</string>
+    <string name="catalog_station_name">Station name</string>
+    <string name="catalog_station_phone">Station contact number (optional)</string>
     <string name="catalog_user_details">Account UID  %1$s\nEmail  %2$s\nRole  %3$s\nStatus  %4$s</string>
     <string name="catalog_user_role_status">%1$s · %2$s</string>
     <string name="catalog_role_admin">Administrator</string>

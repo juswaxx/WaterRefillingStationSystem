@@ -296,6 +296,9 @@ abstract class CatalogFragment extends Fragment {
     }
 
     private int errorMessage(Exception error, @StringRes int fallback) {
+        if (error instanceof com.google.firebase.auth.FirebaseAuthUserCollisionException) {
+            return R.string.catalog_auth_email_exists;
+        }
         if (!(error instanceof FirebaseFirestoreException)) {
             return fallback;
         }

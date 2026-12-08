@@ -18,6 +18,7 @@ import com.example.waterrefillingstationsystem.activities.MainActivity;
 import com.example.waterrefillingstationsystem.adapters.WorkflowRecordAdapter;
 import com.example.waterrefillingstationsystem.databinding.FragmentWorkflowListBinding;
 import com.example.waterrefillingstationsystem.models.OrderState;
+import com.example.waterrefillingstationsystem.models.UserProfile;
 import com.example.waterrefillingstationsystem.repositories.OrderRepository;
 import com.example.waterrefillingstationsystem.utils.WorkflowUi;
 import com.google.android.gms.tasks.Task;
@@ -278,7 +279,7 @@ abstract class WorkflowListFragment extends Fragment {
         if (!deliveryScreen() && OrderState.canPay(status, payment, courier())) {
             actions.add(new RecordAction("Record payment", () -> confirmPayment(doc)));
         }
-        if ("ADMIN".equals(host().role()) && OrderState.canAssign(type, status, courier())) {
+        if (host().isSessionReady() && OrderState.canAssign(type, status, courier())) {
             actions.add(new RecordAction(assigned.isEmpty() ? "Assign delivery" : "Change courier",
                     () -> loadCouriers(doc, assigned)));
         }
@@ -336,7 +337,8 @@ abstract class WorkflowListFragment extends Fragment {
         FragmentWorkflowListBinding activeView = binding;
         busy = true;
         render();
-        repository.couriers().get(Source.SERVER).addOnCompleteListener(task -> {
+        boolean administrator = UserProfile.ADMIN.equals(host().role());
+        repository.couriers(administrator).get(Source.SERVER).addOnCompleteListener(task -> {
             if (activeView != binding) return;
             busy = false;
             render();

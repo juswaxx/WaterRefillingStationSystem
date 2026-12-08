@@ -4,6 +4,7 @@ import android.app.Dialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -256,7 +257,7 @@ public final class OrderEditorDialog extends DialogFragment {
                                       String unavailableLabel) {
         int position = find(documents, selectedId);
         List<String> labels = availableLabels;
-        boolean unavailable = position == 0 && !selectedId.isEmpty();
+        boolean unavailable = position == 0 && !TextUtils.isEmpty(selectedId);
         if (unavailable) {
             // Keep an unavailable selection visible until the operator explicitly replaces or clears it.
             labels = new ArrayList<>(availableLabels);

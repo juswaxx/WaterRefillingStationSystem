@@ -3,15 +3,13 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:paddingTop="10dp"
     android:paddingBottom="10dp">
 
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
         android:orientation="vertical">
 
         <TextView
@@ -30,55 +28,60 @@
     </LinearLayout>
 
     <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="4dp">
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_checkout_minus"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            android:padding="0dp"
-            android:text="-"
-            android:textColor="@color/wr_dark"
-            android:textSize="14sp"
-            app:cornerRadius="16dp"
-            app:strokeColor="@color/wr_dark" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_checkout_minus"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:padding="0dp"
+                android:text="@string/wr_minus"
+                android:textColor="@color/wr_dark"
+                android:textSize="14sp"
+                app:cornerRadius="24dp"
+                app:strokeColor="@color/wr_outline" />
+
+            <TextView
+                android:id="@+id/checkout_item_qty"
+                android:layout_width="48dp"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                android:textColor="@color/wr_text" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_checkout_plus"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:padding="0dp"
+                android:text="@string/wr_plus"
+                android:textSize="14sp"
+                app:backgroundTint="@color/wr_dark"
+                app:cornerRadius="24dp" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/checkout_item_qty"
-            android:layout_width="32dp"
+            android:id="@+id/checkout_item_subtotal"
+            android:layout_width="0dp"
+            android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:gravity="center"
-            android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
-            android:textColor="@color/wr_text" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_checkout_plus"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            android:padding="0dp"
-            android:text="+"
-            android:textSize="14sp"
-            app:backgroundTint="@color/wr_dark"
-            app:cornerRadius="16dp" />
+            android:gravity="end"
+            android:textAppearance="@style/TextAppearance.WaterRefill.Value"
+            android:textColor="@color/wr_dark" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/checkout_item_subtotal"
-        android:layout_width="72dp"
-        android:layout_height="wrap_content"
-        android:gravity="end"
-        android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
-        android:textColor="@color/wr_dark" />
 </LinearLayout>

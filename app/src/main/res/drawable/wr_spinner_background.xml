@@ -1,0 +1,9 @@
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/wr_tint">
+    <item>
+        <layer-list>
+            <item android:drawable="@drawable/wr_dropdown_background" />
+            <item android:drawable="@drawable/wr_ic_expand" android:gravity="end|center_vertical"
+                android:start="10dp" android:end="10dp" android:width="20dp" android:height="20dp" />
+        </layer-list>
+    </item>
+</ripple>

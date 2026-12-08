@@ -1,0 +1,4 @@
+<resources>
+    <dimen name="wr_page_padding">16dp</dimen>
+    <bool name="wr_use_navigation_rail">false</bool>
+</resources>

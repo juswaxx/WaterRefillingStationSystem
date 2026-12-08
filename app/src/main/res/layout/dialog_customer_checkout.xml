@@ -3,30 +3,22 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="16dp">
+    android:clipToPadding="false"
+    android:paddingStart="24dp" android:paddingEnd="24dp" android:paddingBottom="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <!-- Title & Order Mode -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Order Basket"
-            android:textAppearance="@style/TextAppearance.WaterRefill.Title"
-            android:textSize="22sp" />
-
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Review items and choose delivery or pickup options"
+            android:text="@string/wr_checkout_description"
             android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
             android:textColor="@color/wr_muted" />
 
-        <!-- Order Mode Toggle (Delivery / Pickup) -->
         <com.google.android.material.button.MaterialButtonToggleGroup
             android:id="@+id/mode_toggle_group"
             android:layout_width="match_parent"
@@ -43,9 +35,8 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:minHeight="48dp"
-                android:text="🛵 Delivery"
-                app:icon="@drawable/wr_ic_delivery"
-                app:iconTint="@color/wr_dark" />
+                android:text="@string/wr_order_delivery"
+                app:icon="@drawable/wr_ic_delivery" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_mode_pickup"
@@ -54,23 +45,17 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:minHeight="48dp"
-                android:text="🏬 Pickup"
-                app:icon="@drawable/wr_ic_orders"
-                app:iconTint="@color/wr_dark" />
+                android:text="@string/wr_order_pickup"
+                app:icon="@drawable/wr_ic_orders" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
-        <!-- Delivery Address Input -->
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/address_input_layout"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            style="@style/Widget.WaterRefill.Field"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:hint="@string/customer_address_hint"
-            app:boxCornerRadiusBottomEnd="14dp"
-            app:boxCornerRadiusBottomStart="14dp"
-            app:boxCornerRadiusTopEnd="14dp"
-            app:boxCornerRadiusTopStart="14dp">
+            android:hint="@string/customer_address_hint">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/edit_delivery_address"
@@ -81,12 +66,11 @@
                 android:minLines="2" />
         </com.google.android.material.textfield.TextInputLayout>
 
-        <!-- Cart Items Section -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Items in Basket"
+            android:text="@string/wr_checkout_items"
             android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
             android:textColor="@color/wr_text" />
 
@@ -103,23 +87,23 @@
             android:layout_marginTop="12dp"
             android:background="@color/wr_outline" />
 
-        <!-- Payment Method Selection -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="Payment Method"
+            android:labelFor="@id/payment_method_spinner"
+            android:text="@string/customer_payment_method"
             android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
             android:textColor="@color/wr_text" />
 
         <Spinner
+            style="@style/Widget.WaterRefill.Spinner"
             android:id="@+id/payment_method_spinner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:minHeight="48dp" />
 
-        <!-- Summary Totals -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -137,7 +121,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Subtotal"
+                    android:text="@string/wr_checkout_subtotal"
                     android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
                     android:textColor="@color/wr_muted" />
 
@@ -159,14 +143,14 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Service Fee"
+                    android:text="@string/wr_checkout_service_fee"
                     android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
                     android:textColor="@color/wr_muted" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="FREE"
+                    android:text="@string/wr_checkout_free"
                     android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
                     android:textColor="@color/wr_success" />
             </LinearLayout>
@@ -187,7 +171,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Total Amount"
+                    android:text="@string/wr_checkout_total"
                     android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
                     android:textColor="@color/wr_text" />
 
@@ -200,16 +184,5 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- CTA Button -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_place_order"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:minHeight="54dp"
-            android:text="Place Order"
-            android:textSize="16sp"
-            app:backgroundTint="@color/wr_dark"
-            app:cornerRadius="27dp" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

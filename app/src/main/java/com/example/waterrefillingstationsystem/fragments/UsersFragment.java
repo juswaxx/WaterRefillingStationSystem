@@ -25,7 +25,7 @@ public final class UsersFragment extends CatalogFragment {
     };
 
     @Override String collection() { return "users"; }
-    @Override int title() { return R.string.catalog_users; }
+    @Override int description() { return R.string.wr_team_intro; }
     @Override int addLabel() { return R.string.catalog_user_add; }
     @Override int searchLabel() { return R.string.catalog_user_search; }
     @Override int emptyLabel() { return R.string.catalog_user_empty; }

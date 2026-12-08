@@ -17,6 +17,7 @@
         android:textColor="@color/wr_text" />
 
     <androidx.appcompat.widget.AppCompatSpinner
+        style="@style/Widget.WaterRefill.Spinner"
         android:id="@id/catalog_role_spinner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

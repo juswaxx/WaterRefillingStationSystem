@@ -6,7 +6,7 @@
 
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center" android:orientation="vertical" android:padding="20dp">
+        android:gravity="center" android:orientation="vertical" android:padding="22dp">
 
         <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent" android:layout_height="wrap_content">
@@ -17,50 +17,58 @@
                 app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent">
 
-                <FrameLayout
+                <androidx.constraintlayout.widget.ConstraintLayout
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:background="@drawable/wr_hero_background" android:clipToOutline="true">
                     <ImageView
-                        android:layout_width="240dp" android:layout_height="112dp"
-                        android:layout_gravity="bottom|end" android:src="@drawable/wr_hero_wave"
-                        android:scaleType="fitXY" android:importantForAccessibility="no" />
+                        android:layout_width="0dp" android:layout_height="0dp"
+                        android:scaleType="centerCrop" android:src="@drawable/wr_customer_refill_photo"
+                        android:importantForAccessibility="no"
+                        app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent" />
+                    <View
+                        android:layout_width="0dp" android:layout_height="0dp"
+                        android:background="@drawable/wr_customer_hero_scrim"
+                        android:importantForAccessibility="no"
+                        app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent" />
                     <LinearLayout
-                        android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:orientation="vertical" android:padding="24dp">
+                        android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:minHeight="140dp" android:gravity="center_vertical"
+                        android:orientation="vertical" android:padding="22dp"
+                        app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent">
                         <ImageView
-                            android:layout_width="60dp" android:layout_height="60dp"
+                            android:layout_width="44dp" android:layout_height="44dp"
                             android:src="@drawable/wr_app_icon" android:importantForAccessibility="no" />
                         <TextView
-                            android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp" android:fontFamily="sans-serif-medium"
-                            android:text="@string/app_name" android:textSize="36sp" android:textColor="@color/wr_surface" />
-                        <TextView
-                            android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp" android:text="@string/app_subtitle"
-                            android:textColor="@color/wr_surface" android:textSize="15sp" />
+                            android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp" android:text="@string/app_name"
+                            android:textAppearance="@style/TextAppearance.WaterRefill.Hero" />
                     </LinearLayout>
-                </FrameLayout>
+                </androidx.constraintlayout.widget.ConstraintLayout>
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="16dp">
                     <LinearLayout
                         android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:orientation="vertical" android:padding="20dp">
+                        android:orientation="vertical" android:padding="22dp">
 
                         <LinearLayout android:id="@+id/form"
                             android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:orientation="vertical">
                             <TextView android:id="@+id/login_title"
                                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                                android:textAppearance="@style/TextAppearance.WaterRefill.Title"
+                                android:textAppearance="@style/TextAppearance.WaterRefill.Headline"
                                 android:text="@string/login_title" />
                             <TextView android:id="@+id/login_description"
                                 android:layout_width="match_parent" android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp" android:textColor="@color/wr_muted"
-                                android:text="@string/login_description" />
+                                android:text="@string/wr_login_description"
+                                android:textAppearance="@style/TextAppearance.Material3.BodyMedium" />
                             <com.google.android.material.textfield.TextInputLayout android:id="@+id/customer_name_field"
-                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                style="@style/Widget.WaterRefill.Field"
                                 android:layout_width="match_parent" android:layout_height="wrap_content"
                                 android:layout_marginTop="16dp" android:hint="@string/catalog_name"
                                 android:visibility="gone">
@@ -70,7 +78,7 @@
                                     android:imeOptions="actionNext" android:maxLength="100" android:maxLines="1" />
                             </com.google.android.material.textfield.TextInputLayout>
                             <com.google.android.material.textfield.TextInputLayout android:id="@+id/customer_phone_field"
-                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                style="@style/Widget.WaterRefill.Field"
                                 android:layout_width="match_parent" android:layout_height="wrap_content"
                                 android:layout_marginTop="12dp" android:hint="@string/catalog_phone"
                                 android:visibility="gone">
@@ -80,19 +88,20 @@
                                     android:imeOptions="actionNext" android:maxLength="25" android:maxLines="1" />
                             </com.google.android.material.textfield.TextInputLayout>
                             <com.google.android.material.textfield.TextInputLayout android:id="@+id/email_field"
-                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                style="@style/Widget.WaterRefill.Field"
                                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                                android:layout_marginTop="20dp" android:hint="@string/email_address">
+                                android:layout_marginTop="16dp" android:hint="@string/email_address"
+                                app:startIconDrawable="@drawable/wr_ic_mail">
                                 <com.google.android.material.textfield.TextInputEditText android:id="@+id/email"
                                     android:layout_width="match_parent" android:layout_height="wrap_content"
                                     android:autofillHints="username" android:inputType="textEmailAddress"
                                     android:imeOptions="actionNext" android:maxLines="1" />
                             </com.google.android.material.textfield.TextInputLayout>
                             <com.google.android.material.textfield.TextInputLayout android:id="@+id/password_field"
-                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                style="@style/Widget.WaterRefill.Field"
                                 android:layout_width="match_parent" android:layout_height="wrap_content"
                                 android:layout_marginTop="12dp" android:hint="@string/password"
-                                app:endIconMode="password_toggle">
+                                app:startIconDrawable="@drawable/wr_ic_lock" app:endIconMode="password_toggle">
                                 <com.google.android.material.textfield.TextInputEditText android:id="@+id/password"
                                     android:layout_width="match_parent" android:layout_height="wrap_content"
                                     android:autofillHints="password" android:inputType="textPassword"
@@ -100,7 +109,7 @@
                                     android:imeOptions="actionDone" android:maxLines="1" />
                             </com.google.android.material.textfield.TextInputLayout>
                             <com.google.android.material.textfield.TextInputLayout android:id="@+id/confirm_password_field"
-                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                style="@style/Widget.WaterRefill.Field"
                                 android:layout_width="match_parent" android:layout_height="wrap_content"
                                 android:layout_marginTop="12dp" android:hint="@string/customer_confirm_password"
                                 android:visibility="gone" app:endIconMode="password_toggle">

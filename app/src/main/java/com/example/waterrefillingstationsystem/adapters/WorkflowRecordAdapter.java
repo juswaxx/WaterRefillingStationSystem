@@ -8,8 +8,11 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.example.waterrefillingstationsystem.R;
 import com.example.waterrefillingstationsystem.databinding.ItemWorkflowRecordBinding;
+import com.example.waterrefillingstationsystem.models.OrderState;
 import com.example.waterrefillingstationsystem.repositories.OrderRepository;
+import com.example.waterrefillingstationsystem.utils.Ui;
 import com.example.waterrefillingstationsystem.utils.WorkflowUi;
 import com.google.firebase.firestore.DocumentSnapshot;
 
@@ -62,8 +65,23 @@ public final class WorkflowRecordAdapter extends
         ItemWorkflowRecordBinding binding = holder.binding;
         binding.customerName.setText(OrderRepository.text(doc, "customerName"));
         binding.total.setText(WorkflowUi.money(OrderRepository.number(doc, "totalCents")));
-        binding.status.setText(WorkflowUi.label(OrderRepository.text(doc, "status"))
+        String status = OrderRepository.text(doc, "status");
+        binding.status.setText(WorkflowUi.label(status)
                 + " · " + WorkflowUi.label(OrderRepository.text(doc, "paymentStatus")));
+        switch (status) {
+            case OrderState.COMPLETED:
+                Ui.setStatusColors(binding.status, R.color.wr_customer_confirmed_bg, R.color.wr_success);
+                break;
+            case OrderState.CANCELLED:
+                Ui.setStatusColors(binding.status, R.color.wr_customer_declined_bg, R.color.wr_danger);
+                break;
+            case OrderState.PENDING:
+                Ui.setStatusColors(binding.status, R.color.wr_warning_bg, R.color.wr_warning_text);
+                break;
+            default:
+                Ui.setStatusColors(binding.status, R.color.wr_tint, R.color.wr_dark);
+                break;
+        }
         String date = WorkflowUi.date(doc);
         if (deliveries) {
             binding.detail.setText(OrderRepository.text(doc, "customerAddress") + "\n" + date);

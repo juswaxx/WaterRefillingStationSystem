@@ -1,23 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.WaterRefillingStationSystem" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">@color/wr_dark</item>
+        <item name="colorPrimary">@color/wr_primary</item>
         <item name="colorOnPrimary">@color/wr_surface</item>
         <item name="colorPrimaryContainer">@color/wr_tint</item>
         <item name="colorOnPrimaryContainer">@color/wr_hero_dark</item>
-        <item name="colorSecondary">@color/wr_success</item>
+        <item name="colorSecondary">@color/wr_dark</item>
+        <item name="colorOnSecondary">@color/wr_surface</item>
         <item name="colorSecondaryContainer">@color/wr_tint</item>
         <item name="colorOnSecondaryContainer">@color/wr_dark</item>
-        <item name="colorTertiary">@color/wr_primary</item>
+        <item name="colorTertiary">@color/wr_success</item>
+        <item name="colorOnTertiary">@color/wr_surface</item>
+        <item name="colorTertiaryContainer">@color/wr_customer_confirmed_bg</item>
+        <item name="colorOnTertiaryContainer">@color/wr_success</item>
         <item name="colorSurface">@color/wr_surface</item>
+        <item name="colorSurfaceVariant">@color/wr_surface_high</item>
+        <item name="colorSurfaceContainerLowest">@color/wr_surface</item>
+        <item name="colorSurfaceContainerLow">@color/wr_background</item>
+        <item name="colorSurfaceContainer">@color/wr_surface_low</item>
+        <item name="colorSurfaceContainerHigh">@color/wr_surface_high</item>
+        <item name="colorSurfaceContainerHighest">@color/wr_surface_high</item>
         <item name="colorOnSurface">@color/wr_text</item>
         <item name="colorOnSurfaceVariant">@color/wr_muted</item>
         <item name="colorOutline">@color/wr_muted</item>
         <item name="colorOutlineVariant">@color/wr_outline</item>
         <item name="colorError">@color/wr_danger</item>
+        <item name="colorErrorContainer">@color/wr_customer_declined_bg</item>
+        <item name="colorOnErrorContainer">@color/wr_danger</item>
         <item name="android:windowBackground">@color/wr_background</item>
-        <item name="android:fontFamily">sans</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColorPrimary">@color/wr_text</item>
+        <item name="android:textColorSecondary">@color/wr_muted</item>
         <item name="materialCardViewStyle">@style/Widget.WaterRefill.Card</item>
+        <item name="materialButtonStyle">@style/Widget.WaterRefill.Button</item>
+        <item name="materialButtonOutlinedStyle">@style/Widget.WaterRefill.Button.Outlined</item>
+        <item name="textInputStyle">@style/Widget.WaterRefill.Field</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.WaterRefill.Dialog</item>
     </style>
     <style name="Theme.WaterRefill.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/wr_dark</item>
@@ -26,18 +44,84 @@
     </style>
     <style name="Widget.WaterRefill.Card" parent="Widget.Material3.CardView.Outlined">
         <item name="cardBackgroundColor">@color/wr_surface</item>
-        <item name="cardCornerRadius">20dp</item>
+        <item name="cardCornerRadius">22dp</item>
+        <item name="cardElevation">0dp</item>
         <item name="strokeColor">@color/wr_outline</item>
         <item name="strokeWidth">1dp</item>
+    </style>
+    <style name="Widget.WaterRefill.Card.Tinted">
+        <item name="cardBackgroundColor">@color/wr_surface_low</item>
+    </style>
+    <style name="Widget.WaterRefill.Button" parent="Widget.Material3.Button">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="iconSize">20dp</item>
+    </style>
+    <style name="Widget.WaterRefill.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minHeight">52dp</item>
+        <item name="strokeColor">@color/wr_outline</item>
+        <item name="iconSize">20dp</item>
+    </style>
+    <style name="Widget.WaterRefill.Button.Navigation" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minHeight">64dp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textColor">@color/wr_text</item>
+        <item name="android:textAppearance">@style/TextAppearance.Material3.TitleMedium</item>
+        <item name="backgroundTint">@color/wr_surface</item>
+        <item name="cornerRadius">12dp</item>
+        <item name="iconTint">@color/wr_primary</item>
+        <item name="iconPadding">16dp</item>
+    </style>
+    <style name="Widget.WaterRefill.Field" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxBackgroundColor">@color/wr_surface</item>
+        <item name="boxStrokeColor">@color/wr_field_stroke</item>
+        <item name="boxCornerRadiusTopStart">14dp</item>
+        <item name="boxCornerRadiusTopEnd">14dp</item>
+        <item name="boxCornerRadiusBottomStart">14dp</item>
+        <item name="boxCornerRadiusBottomEnd">14dp</item>
+        <item name="startIconTint">@color/wr_muted</item>
+    </style>
+    <style name="Widget.WaterRefill.Search" parent="Widget.WaterRefill.Field">
+        <item name="boxCornerRadiusTopStart">24dp</item>
+        <item name="boxCornerRadiusTopEnd">24dp</item>
+        <item name="boxCornerRadiusBottomStart">24dp</item>
+        <item name="boxCornerRadiusBottomEnd">24dp</item>
+    </style>
+    <style name="Widget.WaterRefill.Spinner" parent="Widget.AppCompat.Spinner">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:background">@drawable/wr_spinner_background</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">34dp</item>
+        <item name="android:popupBackground">@drawable/wr_dropdown_background</item>
+    </style>
+    <style name="ThemeOverlay.WaterRefill.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/wr_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/wr_surface</item>
     </style>
     <style name="TextAppearance.WaterRefill.Title" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:textColor">@color/wr_text</item>
         <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="TextAppearance.WaterRefill.Headline" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="android:textColor">@color/wr_text</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">-0.018</item>
+    </style>
+    <style name="TextAppearance.WaterRefill.Hero" parent="TextAppearance.WaterRefill.Headline">
+        <item name="android:textColor">@color/wr_surface</item>
     </style>
     <style name="TextAppearance.WaterRefill.Body" parent="TextAppearance.Material3.BodyMedium">
         <item name="android:textColor">@color/wr_text</item>
     </style>
     <style name="TextAppearance.WaterRefill.Label" parent="TextAppearance.Material3.LabelLarge">
         <item name="android:textColor">@color/wr_muted</item>
+    </style>
+    <style name="TextAppearance.WaterRefill.Value" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textColor">@color/wr_dark</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 </resources>

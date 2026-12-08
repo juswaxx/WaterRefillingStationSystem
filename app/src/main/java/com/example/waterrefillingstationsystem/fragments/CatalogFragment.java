@@ -50,7 +50,7 @@ abstract class CatalogFragment extends Fragment {
     }
 
     abstract String collection();
-    abstract @StringRes int title();
+    abstract @StringRes int description();
     abstract @StringRes int addLabel();
     abstract @StringRes int searchLabel();
     abstract @StringRes int emptyLabel();
@@ -64,7 +64,7 @@ abstract class CatalogFragment extends Fragment {
         super.onViewCreated(view, state);
         binding = FragmentCatalogBinding.bind(view);
         repository = new CatalogRepository();
-        binding.catalogTitle.setText(title());
+        binding.catalogDescription.setText(description());
         binding.catalogSearchBox.setHint(getString(searchLabel()));
         binding.catalogAdd.setText(addLabel());
         binding.catalogAdd.setVisibility(canEdit() ? View.VISIBLE : View.GONE);

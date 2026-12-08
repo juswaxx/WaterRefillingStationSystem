@@ -1,54 +1,102 @@
-<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@color/wr_background" android:orientation="vertical">
+    android:background="@color/wr_surface" android:orientation="vertical">
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:minHeight="?attr/actionBarSize" android:background="@color/wr_surface"
-        app:title="@string/app_name" app:titleTextColor="@color/wr_text"
+        android:minHeight="64dp" android:background="@color/wr_surface"
+        app:contentInsetStart="16dp" app:title="@string/app_name"
+        app:titleTextAppearance="@style/TextAppearance.WaterRefill.Title"
         app:subtitleTextColor="@color/wr_muted" app:menu="@menu/wr_account_menu" />
 
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1">
-        <androidx.fragment.app.FragmentContainerView android:id="@+id/content"
-            android:layout_width="match_parent" android:layout_height="match_parent"
-            android:visibility="gone" />
+    <View android:layout_width="match_parent" android:layout_height="1dp"
+        android:background="@color/wr_outline" android:importantForAccessibility="no" />
 
-        <ScrollView android:id="@+id/access_gate" android:layout_width="match_parent"
-            android:layout_height="match_parent" android:fillViewport="true">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:gravity="center" android:padding="28dp">
-                <com.google.android.material.progressindicator.CircularProgressIndicator
-                    android:id="@+id/profile_progress" android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" android:indeterminate="true" />
-                <TextView android:id="@+id/welcome_title"
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="horizontal">
+
+        <com.google.android.material.navigationrail.NavigationRailView
+            android:id="@+id/navigation_rail" android:layout_width="96dp"
+            android:layout_height="match_parent" android:visibility="gone"
+            android:background="@color/wr_surface" android:paddingTop="12dp"
+            app:itemIconTint="@color/wr_nav_tint" app:itemTextColor="@color/wr_nav_tint"
+            app:labelVisibilityMode="labeled" app:menuGravity="top" app:scrollingEnabled="true" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:background="@color/wr_background">
+
+            <androidx.fragment.app.FragmentContainerView android:id="@+id/content"
+                android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone"
+                app:layout_constraintWidth_max="960dp"
+                app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent" />
+
+            <androidx.core.widget.NestedScrollView android:id="@+id/access_gate"
+                android:layout_width="0dp" android:layout_height="0dp" android:fillViewport="true"
+                app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent">
+
+                <androidx.constraintlayout.widget.ConstraintLayout
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="@string/app_subtitle" android:visibility="gone"
-                    android:textAppearance="@style/TextAppearance.Material3.HeadlineMedium" />
-                <TextView android:id="@+id/profile_message"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp" android:gravity="center"
-                    android:accessibilityLiveRegion="polite" android:text="@string/profile_loading"
-                    android:textAppearance="@style/TextAppearance.WaterRefill.Body" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/welcome_sign_in"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp" android:text="@string/sign_in" android:visibility="gone" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/profile_retry"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp" android:text="@string/retry" android:visibility="gone" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/profile_sign_out"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/sign_out" android:visibility="gone" />
-            </LinearLayout>
-        </ScrollView>
-    </FrameLayout>
+                    android:padding="@dimen/wr_page_padding">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp" android:layout_height="wrap_content"
+                        app:cardCornerRadius="28dp" app:layout_constraintWidth_max="456dp"
+                        app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent">
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <FrameLayout android:layout_width="match_parent" android:layout_height="144dp"
+                                android:background="@drawable/wr_hero_background">
+                                <ImageView android:layout_width="280dp" android:layout_height="120dp"
+                                    android:layout_gravity="bottom|end" android:scaleType="fitXY"
+                                    android:src="@drawable/wr_hero_wave" android:importantForAccessibility="no" />
+                                <ImageView android:layout_width="76dp" android:layout_height="76dp"
+                                    android:layout_gravity="center" android:src="@drawable/wr_app_icon"
+                                    android:importantForAccessibility="no" />
+                            </FrameLayout>
+
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:orientation="vertical" android:gravity="center_horizontal"
+                                android:padding="24dp">
+                                <com.google.android.material.progressindicator.CircularProgressIndicator
+                                    android:id="@+id/profile_progress" android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content" android:indeterminate="true" />
+                                <TextView android:id="@+id/welcome_title" android:layout_width="match_parent"
+                                    android:layout_height="wrap_content" android:gravity="center"
+                                    android:text="@string/wr_welcome_title" android:visibility="gone"
+                                    android:textAppearance="@style/TextAppearance.WaterRefill.Headline" />
+                                <TextView android:id="@+id/profile_message" android:layout_width="match_parent"
+                                    android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                                    android:gravity="center" android:accessibilityLiveRegion="polite"
+                                    android:text="@string/profile_loading" android:textColor="@color/wr_muted"
+                                    android:textAppearance="@style/TextAppearance.Material3.BodyLarge" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/welcome_sign_in"
+                                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                                    android:layout_marginTop="20dp" android:text="@string/sign_in" android:visibility="gone" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/profile_retry"
+                                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                                    android:layout_marginTop="16dp" android:text="@string/retry" android:visibility="gone" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/profile_sign_out"
+                                    style="@style/Widget.Material3.Button.TextButton"
+                                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                                    android:minHeight="48dp" android:text="@string/sign_out" android:visibility="gone" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </androidx.constraintlayout.widget.ConstraintLayout>
+            </androidx.core.widget.NestedScrollView>
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </LinearLayout>
 
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottom_navigation" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:background="@color/wr_surface"
-        android:visibility="gone" app:labelVisibilityMode="labeled" />
+        android:visibility="gone" app:labelVisibilityMode="labeled"
+        app:itemIconTint="@color/wr_nav_tint" app:itemTextColor="@color/wr_nav_tint" />
 </LinearLayout>

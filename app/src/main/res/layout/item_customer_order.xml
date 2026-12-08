@@ -14,7 +14,7 @@
         android:gravity="top"
         android:minHeight="94dp"
         android:orientation="horizontal"
-        android:padding="14dp">
+        android:padding="16dp">
 
         <ImageView
             android:id="@+id/order_icon"

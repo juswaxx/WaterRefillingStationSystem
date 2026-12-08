@@ -11,7 +11,7 @@ import com.example.waterrefillingstationsystem.utils.CatalogForm;
 
 public final class CustomersFragment extends CatalogFragment {
     @Override String collection() { return "customers"; }
-    @Override int title() { return R.string.catalog_customers; }
+    @Override int description() { return R.string.wr_customers_intro; }
     @Override int addLabel() { return R.string.catalog_customer_add; }
     @Override int searchLabel() { return R.string.catalog_customer_search; }
     @Override int emptyLabel() { return R.string.catalog_customer_empty; }

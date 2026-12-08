@@ -1,11 +1,16 @@
 package com.example.waterrefillingstationsystem.utils;
 
+import android.content.res.ColorStateList;
 import android.view.View;
+import android.widget.TextView;
 
+import androidx.annotation.ColorRes;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.example.waterrefillingstationsystem.R;
 import com.google.firebase.FirebaseNetworkException;
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
@@ -27,6 +32,12 @@ public final class Ui {
             return WindowInsetsCompat.CONSUMED;
         });
         ViewCompat.requestApplyInsets(root);
+    }
+
+    public static void setStatusColors(TextView badge, @ColorRes int background, @ColorRes int foreground) {
+        badge.setBackgroundResource(R.drawable.bg_workflow_chip);
+        badge.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(badge.getContext(), background)));
+        badge.setTextColor(ContextCompat.getColor(badge.getContext(), foreground));
     }
 
     public static String error(Exception error, String fallback) {

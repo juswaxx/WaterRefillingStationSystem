@@ -1,0 +1,40 @@
+<resources>
+    <string name="wr_welcome_title">Welcome to WaterRefill</string>
+    <string name="wr_welcome_description">Order water for pickup or delivery, or sign in to your station workspace.</string>
+    <string name="wr_login_description">Use your email and password to continue.</string>
+    <string name="wr_shop">Shop</string>
+    <string name="wr_refill_catalog">Available refills</string>
+    <string name="wr_cart_title">Your basket</string>
+    <string name="wr_view_basket">View basket</string>
+    <string name="wr_checkout_description">Review your items and choose how to receive your order.</string>
+    <string name="wr_checkout_items">Items in your basket</string>
+    <string name="wr_checkout_subtotal">Subtotal</string>
+    <string name="wr_checkout_service_fee">Service fee</string>
+    <string name="wr_checkout_free">Free</string>
+    <string name="wr_checkout_total">Total</string>
+    <string name="wr_add_product">Add to basket</string>
+    <string name="wr_stock_available">%1$d available</string>
+    <string name="wr_add_one">Add one %1$s</string>
+    <string name="wr_remove_one">Remove one %1$s</string>
+    <string name="wr_online_requests_subtitle">Review customer orders awaiting confirmation.</string>
+    <string name="wr_online_view_all">View all</string>
+    <string name="wr_dashboard_data_warning">Some live data is unavailable. Check your connection or retry.</string>
+    <string name="wr_tools_heading">Station tools</string>
+    <string name="wr_reports_heading">Sales overview</string>
+    <string name="wr_access_unavailable">Station access unavailable</string>
+    <plurals name="wr_basket_items">
+        <item quantity="one">%d item in basket</item>
+        <item quantity="other">%d items in basket</item>
+    </plurals>
+    <string name="wr_unit_price">%1$s each</string>
+    <string name="wr_basket_empty">Add a refill to your basket to continue.</string>
+    <string name="wr_basket_limit">You can order up to %1$d different products at a time.</string>
+    <string name="wr_submitting_order">Submitting order…</string>
+    <string name="wr_inventory_intro">Manage refills and stock levels.</string>
+    <string name="wr_customers_intro">Manage customer contact details.</string>
+    <string name="wr_team_intro">Manage station roles and access.</string>
+    <string name="wr_order_pickup">Pickup</string>
+    <string name="wr_order_delivery">Delivery</string>
+    <string name="wr_minus" translatable="false">−</string>
+    <string name="wr_plus" translatable="false">+</string>
+</resources>

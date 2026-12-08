@@ -68,7 +68,6 @@ abstract class WorkflowListFragment extends Fragment {
         super.onViewCreated(view, savedState);
         repository = new OrderRepository(FirebaseFirestore.getInstance());
         boolean deliveries = deliveryScreen();
-        binding.screenTitle.setText(deliveries ? "Deliveries" : "Orders");
         binding.screenSubtitle.setText(deliveries
                 ? (courier() ? "Your assignments and delivery history" : "Assignments and delivery progress")
                 : "Create orders, track fulfillment, and record payments");

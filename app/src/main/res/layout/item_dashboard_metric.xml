@@ -1,15 +1,15 @@
 <com.google.android.material.card.MaterialCardView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.WaterRefill.Card.Tinted"
     android:layout_width="match_parent" android:layout_height="wrap_content">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:minHeight="92dp" android:gravity="center_vertical"
-        android:orientation="vertical" android:padding="12dp">
+        android:orientation="vertical" android:padding="16dp">
         <androidx.appcompat.widget.AppCompatTextView android:id="@+id/metric_value"
-            android:layout_width="match_parent" android:layout_height="33dp"
-            android:maxLines="1" android:textSize="25sp" android:textColor="@color/wr_dark"
-            android:fontFamily="sans-serif-medium" app:autoSizeTextType="uniform"
-            app:autoSizeMinTextSize="12sp" app:autoSizeMaxTextSize="25sp" />
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textAppearance="@style/TextAppearance.WaterRefill.Headline" android:textColor="@color/wr_dark"
+            android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" />
         <TextView android:id="@+id/metric_label" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="3dp"
             android:textAppearance="@style/TextAppearance.WaterRefill.Label" />

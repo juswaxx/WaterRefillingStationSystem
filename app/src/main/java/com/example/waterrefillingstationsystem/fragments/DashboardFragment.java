@@ -97,18 +97,22 @@ public final class DashboardFragment extends Fragment {
     private void configureActions() {
         if (UserProfile.DELIVERY.equals(role)) {
             binding.quickPrimary.setText(R.string.nav_deliveries);
+            binding.quickPrimary.setIconResource(R.drawable.wr_ic_delivery);
             binding.quickPrimary.setOnClickListener(view -> home.navigate(R.id.nav_deliveries));
             binding.quickSecondary.setVisibility(View.GONE);
             binding.stockSection.setVisibility(View.GONE);
             binding.recentHeading.setText(R.string.recent_deliveries);
         } else {
-            binding.quickPrimary.setText("New order");
+            binding.quickPrimary.setText(R.string.workflow_new_order);
+            binding.quickPrimary.setIconResource(R.drawable.ic_workflow_add);
             binding.quickPrimary.setOnClickListener(view -> home.openNewOrder());
             if (UserProfile.ADMIN.equals(role)) {
                 binding.quickSecondary.setText(R.string.nav_reports);
+                binding.quickSecondary.setIconResource(R.drawable.wr_ic_reports);
                 binding.quickSecondary.setOnClickListener(view -> home.navigate(R.id.nav_reports));
             } else {
                 binding.quickSecondary.setText(R.string.nav_customers);
+                binding.quickSecondary.setIconResource(R.drawable.wr_ic_people);
                 binding.quickSecondary.setOnClickListener(view -> home.navigate(R.id.nav_customers));
                 binding.recentHeading.setText(R.string.recent_orders);
             }

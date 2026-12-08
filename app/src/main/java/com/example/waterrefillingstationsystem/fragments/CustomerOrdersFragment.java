@@ -1,21 +1,16 @@
 package com.example.waterrefillingstationsystem.fragments;
 
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
-import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
-import androidx.annotation.ColorRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
-import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 
@@ -32,11 +27,12 @@ import com.example.waterrefillingstationsystem.repositories.CustomerOrderReposit
 import com.example.waterrefillingstationsystem.repositories.OrderRepository;
 import com.example.waterrefillingstationsystem.utils.CatalogForm;
 import com.example.waterrefillingstationsystem.utils.CustomerSignupInput;
+import com.example.waterrefillingstationsystem.utils.Ui;
 import com.example.waterrefillingstationsystem.utils.WorkflowUi;
 import com.google.android.gms.tasks.Task;
-import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
+import com.google.android.material.tabs.TabLayout;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -53,6 +49,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class CustomerOrdersFragment extends Fragment {
+    private static final String START_IN_HISTORY = "startInHistory";
     private FragmentCustomerOrdersBinding binding;
     private CustomerOrderRepository requests;
     private OrderRepository stationOrders;
@@ -62,8 +59,8 @@ public final class CustomerOrdersFragment extends Fragment {
     private AlertDialog activeDialog;
     private boolean staff;
     private int generation;
+    private int catalogColumns = 1;
 
-    // Foodpanda / Grab-style Cart State
     private final Map<String, CartItem> cart = new HashMap<>();
     private List<DocumentSnapshot> activeCatalogProducts = new ArrayList<>();
 
@@ -75,6 +72,14 @@ public final class CustomerOrdersFragment extends Fragment {
             this.product = product;
             this.quantity = quantity;
         }
+    }
+
+    public static CustomerOrdersFragment newCustomerHome(boolean showHistory) {
+        CustomerOrdersFragment fragment = new CustomerOrdersFragment();
+        Bundle args = new Bundle();
+        args.putBoolean(START_IN_HISTORY, showHistory);
+        fragment.setArguments(args);
+        return fragment;
     }
 
     @Override
@@ -93,10 +98,34 @@ public final class CustomerOrdersFragment extends Fragment {
         ViewCompat.setAccessibilityHeading(binding.heroHeading, true);
         ViewCompat.setAccessibilityHeading(binding.catalogHeading, true);
         ViewCompat.setAccessibilityHeading(binding.ordersHeading, true);
+        if (getArguments() != null && getArguments().getBoolean(START_IN_HISTORY)) {
+            binding.customerTabs.selectTab(binding.customerTabs.getTabAt(1));
+        }
 
         binding.retry.setOnClickListener(ignored -> refresh());
-        binding.btnViewBasket.setOnClickListener(v -> openFoodpandaCheckout());
-        binding.customerCartBar.setOnClickListener(v -> openFoodpandaCheckout());
+        binding.btnViewBasket.setOnClickListener(v -> openCheckout());
+        binding.customerTabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override public void onTabSelected(TabLayout.Tab tab) {
+                showCustomerSection();
+                binding.customerScroll.scrollTo(0, 0);
+            }
+            @Override public void onTabUnselected(TabLayout.Tab tab) { }
+            @Override public void onTabReselected(TabLayout.Tab tab) {
+                binding.customerScroll.smoothScrollTo(0, 0);
+            }
+        });
+        binding.customerScroll.addOnLayoutChangeListener((scroll, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            int padding = getResources().getDimensionPixelSize(R.dimen.wr_page_padding);
+            float density = getResources().getDisplayMetrics().density;
+            float fontFactor = Math.max(1f, getResources().getConfiguration().fontScale / 1.2f);
+            int columns = Math.max(1, Math.min(4, (int) ((right - left - padding * 2)
+                    / (164 * density * fontFactor))));
+            if (columns != catalogColumns) {
+                catalogColumns = columns;
+                renderCatalog();
+            }
+        });
 
         getParentFragmentManager().setFragmentResultListener("stationSessionReady",
                 getViewLifecycleOwner(), (key, result) -> refresh());
@@ -146,7 +175,10 @@ public final class CustomerOrdersFragment extends Fragment {
         if (binding != null) {
             binding.orders.removeAllViews();
             binding.catalogProducts.removeAllViews();
+            binding.customerTabs.setVisibility(View.GONE);
             binding.customerCatalog.setVisibility(View.GONE);
+            binding.catalogMessage.setVisibility(View.GONE);
+            binding.orderHistory.setVisibility(View.GONE);
             binding.customerHero.setVisibility(View.GONE);
             binding.customerEmptyOrders.setVisibility(View.GONE);
             binding.ordersHeading.setVisibility(View.GONE);
@@ -166,9 +198,8 @@ public final class CustomerOrdersFragment extends Fragment {
         clearSession();
         int version = generation;
         staff = UserProfile.canOpen(host().role(), R.id.nav_online_requests);
-        binding.ordersHeading.setText(staff ? R.string.online_requests : R.string.customer_orders_heading);
-        binding.ordersHeading.setVisibility(staff ? View.VISIBLE : View.GONE);
-        binding.customerHero.setVisibility(staff ? View.GONE : View.VISIBLE);
+        binding.ordersHeading.setText(staff ? R.string.wr_online_requests_subtitle : R.string.customer_orders_heading);
+        showCustomerSection();
         message(getString(R.string.customer_loading), false);
 
         if (staff) {
@@ -188,9 +219,10 @@ public final class CustomerOrdersFragment extends Fragment {
             binding.primaryAction.setVisibility(View.VISIBLE);
             if (profile.exists()) {
                 account = profile;
-                binding.primaryAction.setText(R.string.customer_place_order);
-                binding.primaryAction.setOnClickListener(view -> openFoodpandaCheckout());
-                binding.ordersHeading.setVisibility(View.VISIBLE);
+                binding.primaryAction.setVisibility(View.GONE);
+                binding.customerTabs.setVisibility(View.VISIBLE);
+                showCustomerSection();
+                catalogMessage(R.string.customer_loading);
                 observeCatalog(version);
                 observe(requests.customerRequests(profile.getId()), version);
             } else {
@@ -199,6 +231,29 @@ public final class CustomerOrdersFragment extends Fragment {
                 message(getString(R.string.customer_profile_help), false);
             }
         });
+    }
+
+    private void showCustomerSection() {
+        boolean showOrders = staff || (account != null && isShowingOrderHistory());
+        binding.customerHero.setVisibility(showOrders ? View.GONE : View.VISIBLE);
+        binding.customerCatalog.setVisibility(account != null && !showOrders ? View.VISIBLE : View.GONE);
+        binding.ordersHeading.setVisibility(showOrders ? View.VISIBLE : View.GONE);
+        binding.orderHistory.setVisibility(showOrders ? View.VISIBLE : View.GONE);
+    }
+
+    public boolean isShowingOrderHistory() {
+        return binding != null && binding.customerTabs.getSelectedTabPosition() == 1;
+    }
+
+    public boolean returnToShop() {
+        if (!isShowingOrderHistory()) return false;
+        binding.customerTabs.selectTab(binding.customerTabs.getTabAt(0));
+        return true;
+    }
+
+    private void catalogMessage(int text) {
+        binding.catalogMessage.setVisibility(text == 0 ? View.GONE : View.VISIBLE);
+        if (text != 0) binding.catalogMessage.setText(text);
     }
 
     private void observe(Query query, int version) {
@@ -217,8 +272,7 @@ public final class CustomerOrdersFragment extends Fragment {
                     Comparator.nullsLast(Comparator.reverseOrder())));
             binding.orders.removeAllViews();
             for (DocumentSnapshot request : rows) {
-                if (staff) addStaffRequest(request, version);
-                else addCustomerRequest(request, version);
+                addRequestCard(request, version);
             }
             binding.customerEmptyOrders.setVisibility(!staff && rows.isEmpty() ? View.VISIBLE : View.GONE);
             message(staff && rows.isEmpty() ? getString(R.string.online_requests_empty) : "", false);
@@ -244,28 +298,14 @@ public final class CustomerOrdersFragment extends Fragment {
         binding.retry.setVisibility(retry ? View.VISIBLE : View.GONE);
     }
 
-    private void addStaffRequest(DocumentSnapshot request, int version) {
-        MaterialButton row = new MaterialButton(requireContext(), null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        row.setMinHeight(Math.round(64 * row.getResources().getDisplayMetrics().density));
-        row.setText(getString(R.string.customer_order_button,
-                text(request, "customerName"),
-                WorkflowUi.money(OrderRepository.number(request, "totalCents")), requestStatus(request),
-                WorkflowUi.date(request)));
-        row.setOnClickListener(view -> showRequest(request, version));
-        binding.orders.addView(row);
-    }
-
-    private void addCustomerRequest(DocumentSnapshot request, int version) {
+    private void addRequestCard(DocumentSnapshot request, int version) {
         ItemCustomerOrderBinding card = ItemCustomerOrderBinding.inflate(
                 getLayoutInflater(), binding.orders, false);
         String type = text(request, "type");
-        String label = WorkflowUi.label(type);
+        String label = staff ? text(request, "customerName") : WorkflowUi.label(type);
         String amount = WorkflowUi.money(OrderRepository.number(request, "totalCents"));
         String date = WorkflowUi.date(request);
+        if (staff) date = getString(R.string.customer_product_choice, WorkflowUi.label(type), date);
         String status = requestStatus(request);
 
         card.orderIcon.setImageResource(OrderState.DELIVERY.equals(type)
@@ -277,26 +317,18 @@ public final class CustomerOrdersFragment extends Fragment {
 
         switch (text(request, "status")) {
             case CustomerOrderRepository.CONFIRMED:
-                tintStatus(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_success);
+                Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_success);
                 break;
             case CustomerOrderRepository.DECLINED:
-                tintStatus(card.orderStatus, R.color.wr_customer_declined_bg, R.color.wr_danger);
+                Ui.setStatusColors(card.orderStatus, R.color.wr_customer_declined_bg, R.color.wr_danger);
                 break;
             default:
-                tintStatus(card.orderStatus, R.color.wr_warning_bg, R.color.wr_warning_text);
+                Ui.setStatusColors(card.orderStatus, R.color.wr_warning_bg, R.color.wr_warning_text);
                 break;
         }
         card.getRoot().setContentDescription(getString(R.string.customer_order_button, label, amount, status, date));
         card.getRoot().setOnClickListener(view -> showRequest(request, version));
         binding.orders.addView(card.getRoot());
-    }
-
-    private void tintStatus(TextView status, @ColorRes int background, @ColorRes int foreground) {
-        GradientDrawable pill = new GradientDrawable();
-        pill.setColor(ContextCompat.getColor(requireContext(), background));
-        pill.setCornerRadius(24 * getResources().getDisplayMetrics().density);
-        status.setBackground(pill);
-        status.setTextColor(ContextCompat.getColor(requireContext(), foreground));
     }
 
     private String requestStatus(DocumentSnapshot request) {
@@ -383,36 +415,46 @@ public final class CustomerOrdersFragment extends Fragment {
         });
     }
 
-    // Foodpanda / Grab Product Catalog Grid Observation
     private void observeCatalog(int version) {
         catalogListener = stationOrders.activeProducts().addSnapshotListener(MetadataChanges.INCLUDE,
                 (snapshot, error) -> {
                     if (!isCurrent(version)) return;
                     if (error != null) {
-                        binding.catalogProducts.removeAllViews();
-                        binding.customerCatalog.setVisibility(View.GONE);
+                        activeCatalogProducts.clear();
+                        renderCatalog();
+                        catalogMessage(R.string.customer_ordering_unavailable);
                         return;
                     }
                     if (snapshot == null || snapshot.getMetadata().isFromCache()) return;
 
                     activeCatalogProducts = availableProducts(snapshot.getDocuments());
-                    renderFoodpandaCatalog();
+                    renderCatalog();
+                    catalogMessage(activeCatalogProducts.isEmpty() ? R.string.customer_catalog_empty : 0);
                 });
     }
 
-    private void renderFoodpandaCatalog() {
+    private void renderCatalog() {
         if (binding == null) return;
         binding.catalogProducts.removeAllViews();
-        for (DocumentSnapshot product : activeCatalogProducts) {
-            addFoodpandaProductCard(product);
+        LinearLayout row = null;
+        for (int index = 0; index < activeCatalogProducts.size(); index++) {
+            if (index % catalogColumns == 0) {
+                row = new LinearLayout(requireContext());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setWeightSum(catalogColumns);
+                binding.catalogProducts.addView(row, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            addProductCard(row, activeCatalogProducts.get(index), index % catalogColumns);
         }
-        binding.customerCatalog.setVisibility(activeCatalogProducts.isEmpty() ? View.GONE : View.VISIBLE);
         updateCartBar();
     }
 
-    private void addFoodpandaProductCard(DocumentSnapshot product) {
+    private void addProductCard(LinearLayout row, DocumentSnapshot product, int column) {
         ItemCustomerProductCardBinding card = ItemCustomerProductCardBinding.inflate(
-                getLayoutInflater(), binding.catalogProducts, false);
+                getLayoutInflater(), row, false);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) card.getRoot().getLayoutParams();
+        if (column == catalogColumns - 1) params.setMarginEnd(0);
 
         String id = product.getId();
         String name = text(product, "name");
@@ -423,13 +465,20 @@ public final class CustomerOrdersFragment extends Fragment {
         card.productName.setText(name);
         card.productSize.setText(size);
         card.productPrice.setText(WorkflowUi.money(priceCents));
-        card.stockBadge.setText(getString(R.string.customer_order_product, maxStock, "In stock", ""));
+        card.stockBadge.setText(getString(R.string.wr_stock_available, maxStock));
+        card.btnAddProduct.setContentDescription(getString(R.string.wr_add_one, name));
+        card.btnIncrement.setContentDescription(getString(R.string.wr_add_one, name));
+        card.btnDecrement.setContentDescription(getString(R.string.wr_remove_one, name));
 
         updateProductCardState(card, id, maxStock);
 
         card.btnAddProduct.setOnClickListener(v -> {
             CartItem item = cart.get(id);
             if (item == null) {
+                if (cart.size() >= OrderState.MAX_LINES) {
+                    notifyUser(getString(R.string.wr_basket_limit, OrderState.MAX_LINES));
+                    return;
+                }
                 cart.put(id, new CartItem(product, 1));
             } else if (item.quantity < maxStock) {
                 item.quantity++;
@@ -461,7 +510,7 @@ public final class CustomerOrdersFragment extends Fragment {
             }
         });
 
-        binding.catalogProducts.addView(card.getRoot());
+        row.addView(card.getRoot(), params);
     }
 
     private void updateProductCardState(ItemCustomerProductCardBinding card, String productId, long maxStock) {
@@ -490,6 +539,8 @@ public final class CustomerOrdersFragment extends Fragment {
 
         if (totalQuantity > 0) {
             binding.cartItemsBadge.setText(String.valueOf(totalQuantity));
+            binding.cartItemsBadge.setContentDescription(getResources().getQuantityString(
+                    R.plurals.wr_basket_items, totalQuantity, totalQuantity));
             binding.cartTotalPrice.setText(WorkflowUi.money(totalCents));
             binding.customerCartBar.setVisibility(View.VISIBLE);
         } else {
@@ -497,15 +548,14 @@ public final class CustomerOrdersFragment extends Fragment {
         }
     }
 
-    // Foodpanda / Grab Checkout Bottom Sheet / Dialog Implementation
-    private void openFoodpandaCheckout() {
+    private void openCheckout() {
         if (account == null) {
             editCustomerProfile();
             return;
         }
 
         if (cart.isEmpty()) {
-            notifyUser("Your basket is empty. Select items to add to cart!");
+            notifyUser(getString(R.string.wr_basket_empty));
             return;
         }
 
@@ -527,65 +577,21 @@ public final class CustomerOrdersFragment extends Fragment {
             }
         });
 
-        Runnable updateCheckoutTotals = () -> {
-            dialogBinding.checkoutItemsList.removeAllViews();
-            long grandTotalCents = 0;
-            List<String> itemIds = new ArrayList<>(cart.keySet());
-            for (String id : itemIds) {
-                CartItem item = cart.get(id);
-                if (item == null || item.quantity <= 0) continue;
-                ItemCheckoutLineBinding line = ItemCheckoutLineBinding.inflate(
-                        getLayoutInflater(), dialogBinding.checkoutItemsList, false);
-
-                String name = text(item.product, "name");
-                long priceCents = OrderRepository.number(item.product, "priceCents");
-                long maxStock = OrderRepository.number(item.product, "quantity");
-                long subtotalCents = priceCents * item.quantity;
-                grandTotalCents += subtotalCents;
-
-                line.checkoutItemName.setText(name);
-                line.checkoutItemUnitPrice.setText(String.format("%s each", WorkflowUi.money(priceCents)));
-                line.checkoutItemQty.setText(String.valueOf(item.quantity));
-                line.checkoutItemSubtotal.setText(WorkflowUi.money(subtotalCents));
-
-                line.btnCheckoutPlus.setOnClickListener(v -> {
-                    if (item.quantity < maxStock && cart.size() <= OrderState.MAX_LINES) {
-                        item.quantity++;
-                        renderFoodpandaCatalog();
-                        openFoodpandaCheckout(); // Refresh dialog totals
-                    } else if (item.quantity >= maxStock) {
-                        notifyUser("Max stock reached for " + name);
-                    }
-                });
-
-                line.btnCheckoutMinus.setOnClickListener(v -> {
-                    item.quantity--;
-                    if (item.quantity <= 0) {
-                        cart.remove(id);
-                    }
-                    renderFoodpandaCatalog();
-                    if (cart.isEmpty() && activeDialog != null) {
-                        activeDialog.dismiss();
-                    } else {
-                        openFoodpandaCheckout();
-                    }
-                });
-
-                dialogBinding.checkoutItemsList.addView(line.getRoot());
-            }
-
-            dialogBinding.checkoutSubtotal.setText(WorkflowUi.money(grandTotalCents));
-            dialogBinding.checkoutTotal.setText(WorkflowUi.money(grandTotalCents));
-            dialogBinding.btnPlaceOrder.setText("Place Order • " + WorkflowUi.money(grandTotalCents));
-        };
-
-        updateCheckoutTotals.run();
-
         DocumentReference draft = requests.newRequest();
         AlertDialog dialog = showDialog(new MaterialAlertDialogBuilder(requireContext())
-                .setView(dialogBinding.getRoot()));
+                .setTitle(R.string.wr_cart_title)
+                .setView(dialogBinding.getRoot())
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.customer_submit_order, null));
+        Button submitOrder = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        Button cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
 
-        dialogBinding.btnPlaceOrder.setOnClickListener(v -> {
+        List<CartItem> basket = new ArrayList<>(cart.values());
+        basket.sort(Comparator.comparing(item -> text(item.product, "name"), String.CASE_INSENSITIVE_ORDER));
+        for (CartItem item : basket) addCheckoutLine(dialogBinding, item, submitOrder);
+        updateCheckoutTotals(dialogBinding);
+
+        submitOrder.setOnClickListener(v -> {
             boolean isDelivery = dialogBinding.modeToggleGroup.getCheckedButtonId() == R.id.btn_mode_delivery;
             String selectedType = isDelivery ? OrderState.DELIVERY : OrderState.PICKUP;
             String address = dialogBinding.editDeliveryAddress.getText() != null
@@ -618,13 +624,81 @@ public final class CustomerOrdersFragment extends Fragment {
             String paymentMethod = OrderState.PAYMENTS.get(
                     Math.max(0, dialogBinding.paymentMethodSpinner.getSelectedItemPosition()));
 
-            dialogBinding.btnPlaceOrder.setEnabled(false);
-            submit(dialog, requests.submit(draft, account, selectedType, isDelivery ? address : "",
-                    paymentMethod, items, totalCents), R.string.customer_submit_success, false);
-
-            cart.clear();
-            renderFoodpandaCatalog();
+            submitOrder.setEnabled(false);
+            submitOrder.setText(R.string.wr_submitting_order);
+            dialog.setCancelable(false);
+            cancel.setEnabled(false);
+            requests.submit(draft, account, selectedType, isDelivery ? address : "", paymentMethod,
+                    items, totalCents).addOnCompleteListener(result -> {
+                if (binding == null || activeDialog != dialog) return;
+                if (result.isSuccessful()) {
+                    cart.clear();
+                    renderCatalog();
+                    dialog.dismiss();
+                    notifyUser(getString(R.string.customer_submit_success));
+                } else {
+                    submitOrder.setEnabled(!cart.isEmpty());
+                    submitOrder.setText(R.string.customer_submit_order);
+                    cancel.setEnabled(true);
+                    dialog.setCancelable(true);
+                    notifyUser(WorkflowUi.error(result.getException()));
+                }
+            });
         });
+    }
+
+    private void addCheckoutLine(DialogCustomerCheckoutBinding checkout, CartItem item, Button submitOrder) {
+        ItemCheckoutLineBinding line = ItemCheckoutLineBinding.inflate(
+                getLayoutInflater(), checkout.checkoutItemsList, false);
+        String id = item.product.getId();
+        String name = text(item.product, "name");
+        long price = OrderRepository.number(item.product, "priceCents");
+        long stock = OrderRepository.number(item.product, "quantity");
+
+        line.checkoutItemName.setText(name);
+        line.checkoutItemUnitPrice.setText(getString(R.string.wr_unit_price, WorkflowUi.money(price)));
+        line.btnCheckoutPlus.setContentDescription(getString(R.string.wr_add_one, name));
+        line.btnCheckoutMinus.setContentDescription(getString(R.string.wr_remove_one, name));
+
+        Runnable updateLine = () -> {
+            line.checkoutItemQty.setText(String.valueOf(item.quantity));
+            line.checkoutItemSubtotal.setText(WorkflowUi.money(price * item.quantity));
+            line.btnCheckoutPlus.setEnabled(item.quantity < stock);
+        };
+        line.btnCheckoutPlus.setOnClickListener(view -> {
+            if (!submitOrder.isEnabled() || item.quantity >= stock
+                    || cart.size() > OrderState.MAX_LINES) return;
+            item.quantity++;
+            updateLine.run();
+            updateCheckoutTotals(checkout);
+            renderCatalog();
+        });
+        line.btnCheckoutMinus.setOnClickListener(view -> {
+            if (!submitOrder.isEnabled()) return;
+            item.quantity--;
+            if (item.quantity == 0) {
+                cart.remove(id);
+                checkout.checkoutItemsList.removeView(line.getRoot());
+            } else {
+                updateLine.run();
+            }
+            updateCheckoutTotals(checkout);
+            renderCatalog();
+            if (cart.isEmpty() && activeDialog != null) activeDialog.dismiss();
+        });
+
+        updateLine.run();
+        checkout.checkoutItemsList.addView(line.getRoot());
+    }
+
+    private void updateCheckoutTotals(DialogCustomerCheckoutBinding checkout) {
+        long total = 0;
+        for (CartItem item : cart.values()) {
+            total += item.quantity * OrderRepository.number(item.product, "priceCents");
+        }
+        String amount = WorkflowUi.money(total);
+        checkout.checkoutSubtotal.setText(amount);
+        checkout.checkoutTotal.setText(amount);
     }
 
     private static List<DocumentSnapshot> availableProducts(List<DocumentSnapshot> snapshots) {
@@ -685,6 +759,11 @@ public final class CustomerOrdersFragment extends Fragment {
     private void notifyUser(String message) {
         if (binding == null) return;
         View anchor = activeDialog == null ? null : activeDialog.findViewById(android.R.id.content);
-        Snackbar.make(anchor == null ? binding.getRoot() : anchor, message, Snackbar.LENGTH_LONG).show();
+        Snackbar snackbar = Snackbar.make(anchor == null ? binding.getRoot() : anchor,
+                message, Snackbar.LENGTH_LONG);
+        if (anchor == null && binding.customerCartBar.getVisibility() == View.VISIBLE) {
+            snackbar.setAnchorView(binding.customerCartBar);
+        }
+        snackbar.show();
     }
 }

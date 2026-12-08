@@ -6,22 +6,26 @@
     android:orientation="vertical"
     android:paddingBottom="8dp">
 
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:accessibilityHeading="true"
+        android:text="@string/wr_reports_heading" android:textAppearance="@style/TextAppearance.WaterRefill.Headline" />
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/period"
-        style="@style/Widget.Material3.Button.OutlinedButton"
-        android:layout_width="match_parent"
+        style="@style/Widget.WaterRefill.Button.Outlined"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:minHeight="48dp"
+        android:layout_marginTop="6dp" android:minHeight="48dp"
         android:text="@string/report_period_title"
         app:icon="@drawable/wr_ic_reports" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="12dp"
         android:background="@drawable/wr_hero_background"
         android:orientation="horizontal"
-        android:padding="14dp">
+        android:padding="20dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -42,7 +46,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
                 android:textColor="@color/wr_surface"
-                android:textSize="22sp" />
+                android:textAppearance="@style/TextAppearance.WaterRefill.Hero" android:fontFeatureSettings="tnum" />
         </LinearLayout>
 
         <LinearLayout
@@ -63,7 +67,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
                 android:textColor="@color/wr_surface"
-                android:textSize="22sp" />
+                android:textAppearance="@style/TextAppearance.WaterRefill.Hero" android:fontFeatureSettings="tnum" />
         </LinearLayout>
     </LinearLayout>
 
@@ -75,7 +79,7 @@
         android:accessibilityHeading="true"
         android:text="@string/report_products_sold"
         android:textAppearance="@style/TextAppearance.WaterRefill.Title"
-        android:textSize="17sp" />
+        android:textSize="20sp" />
 
     <LinearLayout
         android:id="@+id/products"
@@ -90,7 +94,7 @@
         android:accessibilityHeading="true"
         android:text="@string/recent_transactions"
         android:textAppearance="@style/TextAppearance.WaterRefill.Title"
-        android:textSize="17sp" />
+        android:textSize="20sp" />
 
     <com.google.android.material.progressindicator.LinearProgressIndicator
         android:id="@+id/progress"

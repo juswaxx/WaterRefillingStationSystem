@@ -25,6 +25,7 @@ import com.example.waterrefillingstationsystem.models.UserProfile;
 import com.example.waterrefillingstationsystem.repositories.SessionRepository;
 import com.example.waterrefillingstationsystem.utils.Ui;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.navigation.NavigationBarView;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
@@ -34,6 +35,7 @@ import com.google.firebase.firestore.Source;
 
 public final class MainActivity extends AppCompatActivity {
     private static final String DESTINATION = "destination";
+    private static final String CUSTOMER_HISTORY_UID = "customerHistoryUid";
 
     private ActivityMainBinding binding;
     private SessionRepository sessions;
@@ -49,6 +51,7 @@ public final class MainActivity extends AppCompatActivity {
     private Fragment.SavedState restoredOrderState;
     private String restoredOrderUid;
     private String restoredOrderRole;
+    private String restoredCustomerHistoryUid;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,6 +67,7 @@ public final class MainActivity extends AppCompatActivity {
             restoredOrderState = savedInstanceState.getParcelable("orderState");
             restoredOrderUid = savedInstanceState.getString("orderUid");
             restoredOrderRole = savedInstanceState.getString("orderRole");
+            restoredCustomerHistoryUid = savedInstanceState.getString(CUSTOMER_HISTORY_UID);
         }
 
         if (FirebaseApp.getApps(this).isEmpty()) {
@@ -89,7 +93,7 @@ public final class MainActivity extends AppCompatActivity {
             confirmLogout();
             return true;
         });
-        binding.bottomNavigation.setOnItemSelectedListener(item -> navigate(item.getItemId()));
+        navigation().setOnItemSelectedListener(item -> navigate(item.getItemId()));
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if (profile != null && destination != R.id.nav_dashboard) {
@@ -100,9 +104,12 @@ public final class MainActivity extends AppCompatActivity {
                     navigate(destination == R.id.nav_reports || destination == R.id.nav_users
                             || (destination == R.id.nav_deliveries && UserProfile.ADMIN.equals(role()))
                             ? R.id.nav_more : R.id.nav_dashboard);
-                } else {
-                    finish();
+                    return;
                 }
+                Fragment screen = getSupportFragmentManager().findFragmentById(R.id.content);
+                if (sessionReady && customerUid != null && screen instanceof CustomerOrdersFragment
+                        && ((CustomerOrdersFragment) screen).returnToShop()) return;
+                finish();
             }
         });
     }
@@ -133,6 +140,10 @@ public final class MainActivity extends AppCompatActivity {
                     getSupportFragmentManager().saveFragmentInstanceState(orderScreen));
             state.putString("orderUid", uid());
             state.putString("orderRole", role());
+        }
+        if (customerUid != null && orderScreen instanceof CustomerOrdersFragment
+                && ((CustomerOrdersFragment) orderScreen).isShowingOrderHistory()) {
+            state.putString(CUSTOMER_HISTORY_UID, customerUid);
         }
         super.onSaveInstanceState(state);
     }
@@ -192,14 +203,18 @@ public final class MainActivity extends AppCompatActivity {
         displayedPage = R.id.nav_customer_orders;
         binding.accessGate.setVisibility(View.GONE);
         binding.content.setVisibility(View.VISIBLE);
-        binding.bottomNavigation.setVisibility(View.GONE);
+        navigation().setVisibility(View.GONE);
         binding.toolbar.getMenu().findItem(R.id.action_sign_out).setVisible(true);
-        binding.toolbar.setTitle(R.string.customer_dashboard);
-        binding.toolbar.setSubtitle(null);
+        binding.toolbar.setTitle(R.string.app_name);
+        binding.toolbar.setSubtitle(R.string.customer_role);
         sessionReady = true;
         if (changed) {
+            CustomerOrdersFragment customerHome = CustomerOrdersFragment.newCustomerHome(
+                    uid.equals(restoredCustomerHistoryUid));
+            restoredCustomerHistoryUid = null;
             getSupportFragmentManager().beginTransaction().setReorderingAllowed(true)
-                    .replace(R.id.content, new CustomerOrdersFragment()).commitNow();
+                    .setCustomAnimations(R.anim.wr_page_enter, 0)
+                    .replace(R.id.content, customerHome).commitNow();
         }
         getSupportFragmentManager().setFragmentResult("stationSessionReady", new Bundle());
     }
@@ -216,18 +231,18 @@ public final class MainActivity extends AppCompatActivity {
         profile = next;
         if (changed) {
             displayedPage = 0;
-            binding.bottomNavigation.getMenu().clear();
+            navigation().getMenu().clear();
             int menu;
             switch (role()) {
                 case UserProfile.ADMIN: menu = R.menu.wr_admin_navigation; break;
                 case UserProfile.STAFF: menu = R.menu.wr_staff_navigation; break;
                 default: menu = R.menu.wr_delivery_navigation;
             }
-            binding.bottomNavigation.inflateMenu(menu);
+            navigation().inflateMenu(menu);
         }
         binding.accessGate.setVisibility(View.GONE);
         binding.content.setVisibility(View.VISIBLE);
-        binding.bottomNavigation.setVisibility(View.VISIBLE);
+        navigation().setVisibility(View.VISIBLE);
         binding.toolbar.getMenu().findItem(R.id.action_sign_out).setVisible(true);
         binding.toolbar.setSubtitle(next.roleLabel());
         boolean unlocked = !sessionReady || changed;
@@ -260,14 +275,20 @@ public final class MainActivity extends AppCompatActivity {
         binding.toolbar.setSubtitle(null);
         binding.toolbar.getMenu().findItem(R.id.action_sign_out).setVisible(false);
         binding.content.setVisibility(View.GONE);
-        binding.bottomNavigation.setVisibility(View.GONE);
+        navigation().setVisibility(View.GONE);
         binding.accessGate.setVisibility(View.VISIBLE);
-        binding.welcomeTitle.setVisibility(View.GONE);
+        binding.welcomeTitle.setText(R.string.wr_access_unavailable);
+        binding.welcomeTitle.setVisibility(retry ? View.VISIBLE : View.GONE);
         binding.welcomeSignIn.setVisibility(View.GONE);
         binding.profileProgress.setVisibility(loading ? View.VISIBLE : View.GONE);
         binding.profileRetry.setVisibility(retry ? View.VISIBLE : View.GONE);
         binding.profileSignOut.setVisibility(retry ? View.VISIBLE : View.GONE);
         binding.profileMessage.setText(message);
+    }
+
+    private NavigationBarView navigation() {
+        return getResources().getBoolean(R.bool.wr_use_navigation_rail)
+                ? binding.navigationRail : binding.bottomNavigation;
     }
 
     private boolean isAllowed(int page) {
@@ -316,14 +337,15 @@ public final class MainActivity extends AppCompatActivity {
             }
             restoredOrderState = null;
             getSupportFragmentManager().beginTransaction()
-                    .setReorderingAllowed(true).replace(R.id.content, fragment).commitNow();
+                    .setReorderingAllowed(true).setCustomAnimations(R.anim.wr_page_enter, 0)
+                    .replace(R.id.content, fragment).commitNow();
             displayedPage = page;
         }
         binding.toolbar.setTitle(pageTitle(page));
         int menuPage = page == R.id.nav_online_requests ? R.id.nav_orders
-                : binding.bottomNavigation.getMenu().findItem(page) == null ? R.id.nav_more : page;
-        if (binding.bottomNavigation.getMenu().findItem(menuPage) != null) {
-            binding.bottomNavigation.getMenu().findItem(menuPage).setChecked(true);
+                : navigation().getMenu().findItem(page) == null ? R.id.nav_more : page;
+        if (navigation().getMenu().findItem(menuPage) != null) {
+            navigation().getMenu().findItem(menuPage).setChecked(true);
         }
         return true;
     }
@@ -359,11 +381,13 @@ public final class MainActivity extends AppCompatActivity {
         checkedUid = null;
         destination = R.id.nav_dashboard;
         restoredOrderState = null;
+        restoredCustomerHistoryUid = null;
 
         boolean canSignIn = sessions != null;
-        int message = canSignIn ? R.string.login_description : R.string.firebase_setup_needed;
+        int message = canSignIn ? R.string.wr_welcome_description : R.string.firebase_setup_needed;
         showGate(getString(message), false, false);
         clearProfile();
+        binding.welcomeTitle.setText(R.string.wr_welcome_title);
         binding.welcomeTitle.setVisibility(View.VISIBLE);
         binding.welcomeSignIn.setVisibility(canSignIn ? View.VISIBLE : View.GONE);
     }

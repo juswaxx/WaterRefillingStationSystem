@@ -16,7 +16,7 @@ import java.util.Locale;
 
 public final class ProductsFragment extends CatalogFragment {
     @Override String collection() { return "products"; }
-    @Override int title() { return R.string.catalog_products; }
+    @Override int description() { return R.string.wr_inventory_intro; }
     @Override int addLabel() { return R.string.catalog_product_add; }
     @Override int searchLabel() { return R.string.catalog_product_search; }
     @Override int emptyLabel() { return canEdit() ? R.string.catalog_product_empty : R.string.catalog_product_empty_staff; }

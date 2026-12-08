@@ -8,8 +8,10 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.example.waterrefillingstationsystem.R;
 import com.example.waterrefillingstationsystem.databinding.ItemCatalogBinding;
 import com.example.waterrefillingstationsystem.models.CatalogRecord;
+import com.example.waterrefillingstationsystem.utils.Ui;
 
 import java.util.function.Consumer;
 
@@ -45,6 +47,9 @@ public final class CatalogAdapter extends ListAdapter<CatalogAdapter.Row, Catalo
         holder.binding.rowTitle.setText(row.record.name());
         holder.binding.rowDetail.setText(row.detail);
         holder.binding.rowStatus.setText(row.status);
+        boolean active = row.record.active();
+        Ui.setStatusColors(holder.binding.rowStatus, active ? R.color.wr_tint : R.color.wr_surface_low,
+                active ? R.color.wr_dark : R.color.wr_muted);
         // A row selection opens the record details. Editing is a separate permission-checked action.
         holder.itemView.setOnClickListener(view -> onSelect.accept(row.record));
     }

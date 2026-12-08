@@ -6,14 +6,13 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal">
             <TextView android:id="@+id/sale_name" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="wrap_content" android:fontFamily="sans-serif-medium"
-                android:textAppearance="@style/TextAppearance.WaterRefill.Body" />
+                android:layout_height="wrap_content" android:textAppearance="@style/TextAppearance.Material3.TitleMedium" />
             <TextView android:id="@+id/sale_value" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_marginStart="8dp"
-                android:textColor="@color/wr_dark" android:fontFamily="sans-serif-medium" />
+                android:textAppearance="@style/TextAppearance.WaterRefill.Value" />
         </LinearLayout>
         <TextView android:id="@+id/sale_caption" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="4dp"
-            android:textColor="@color/wr_muted" android:textSize="12sp" />
+            android:textColor="@color/wr_muted" android:textAppearance="@style/TextAppearance.Material3.BodySmall" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

@@ -287,7 +287,7 @@ public final class LoginActivity extends AppCompatActivity {
         binding.loginTitle.setText(profileOnly ? R.string.customer_complete_profile
                 : registrationForm ? R.string.customer_register : R.string.login_title);
         binding.loginDescription.setText(profileOnly ? R.string.customer_profile_help
-                : registrationForm ? R.string.customer_signup_description : R.string.login_description);
+                : registrationForm ? R.string.customer_signup_description : R.string.wr_login_description);
         binding.customerNameField.setVisibility(registrationForm ? View.VISIBLE : View.GONE);
         binding.customerPhoneField.setVisibility(registrationForm ? View.VISIBLE : View.GONE);
         binding.emailField.setEnabled(!busy && !profileOnly);

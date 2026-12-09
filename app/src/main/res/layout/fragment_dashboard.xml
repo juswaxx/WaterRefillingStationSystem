@@ -4,7 +4,8 @@
     android:fillViewport="true" android:clipToPadding="false">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="@dimen/wr_page_padding">
-        <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <FrameLayout android:id="@+id/dashboard_hero"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
             android:background="@drawable/wr_hero_background" android:clipToOutline="true">
             <ImageView android:layout_width="240dp" android:layout_height="112dp"
                 android:layout_gravity="bottom|end" android:src="@drawable/wr_hero_wave"
@@ -30,10 +31,12 @@
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="@string/retry" android:visibility="gone" />
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        <TextView android:id="@+id/dashboard_actions_heading"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/quick_actions" android:layout_marginTop="16dp"
             android:textAppearance="@style/TextAppearance.WaterRefill.Title" android:accessibilityHeading="true" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <LinearLayout android:id="@+id/dashboard_actions"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:layout_marginTop="4dp">
             <com.google.android.material.button.MaterialButton android:id="@+id/quick_primary"
                 android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"

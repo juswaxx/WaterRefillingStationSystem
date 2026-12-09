@@ -23,6 +23,7 @@ import com.example.waterrefillingstationsystem.fragments.ReportsFragment;
 import com.example.waterrefillingstationsystem.fragments.UsersFragment;
 import com.example.waterrefillingstationsystem.models.UserProfile;
 import com.example.waterrefillingstationsystem.repositories.SessionRepository;
+import com.example.waterrefillingstationsystem.utils.DashboardMotion;
 import com.example.waterrefillingstationsystem.utils.Ui;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.navigation.NavigationBarView;
@@ -213,7 +214,7 @@ public final class MainActivity extends AppCompatActivity {
                     uid.equals(restoredCustomerHistoryUid));
             restoredCustomerHistoryUid = null;
             getSupportFragmentManager().beginTransaction().setReorderingAllowed(true)
-                    .setCustomAnimations(R.anim.wr_page_enter, 0)
+                    .setCustomAnimations(dashboardPageEnter(), 0)
                     .replace(R.id.content, customerHome).commitNow();
         }
         getSupportFragmentManager().setFragmentResult("stationSessionReady", new Bundle());
@@ -337,7 +338,7 @@ public final class MainActivity extends AppCompatActivity {
             }
             restoredOrderState = null;
             getSupportFragmentManager().beginTransaction()
-                    .setReorderingAllowed(true).setCustomAnimations(R.anim.wr_page_enter, 0)
+                    .setReorderingAllowed(true).setCustomAnimations(pageEnter(page), 0)
                     .replace(R.id.content, fragment).commitNow();
             displayedPage = page;
         }
@@ -348,6 +349,15 @@ public final class MainActivity extends AppCompatActivity {
             navigation().getMenu().findItem(menuPage).setChecked(true);
         }
         return true;
+    }
+
+    private int pageEnter(int page) {
+        if (!UserProfile.ADMIN.equals(role())) return R.anim.wr_page_enter;
+        return page == R.id.nav_dashboard ? 0 : dashboardPageEnter();
+    }
+
+    private int dashboardPageEnter() {
+        return DashboardMotion.isEnabled(this) ? R.animator.wr_dashboard_page_enter : 0;
     }
 
     private int pageTitle(int page) {

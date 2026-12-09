@@ -2,6 +2,7 @@ package com.example.waterrefillingstationsystem.fragments;
 
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,6 +28,7 @@ import com.example.waterrefillingstationsystem.repositories.CustomerOrderReposit
 import com.example.waterrefillingstationsystem.repositories.OrderRepository;
 import com.example.waterrefillingstationsystem.utils.CatalogForm;
 import com.example.waterrefillingstationsystem.utils.CustomerSignupInput;
+import com.example.waterrefillingstationsystem.utils.DashboardMotion;
 import com.example.waterrefillingstationsystem.utils.Ui;
 import com.example.waterrefillingstationsystem.utils.WorkflowUi;
 import com.google.android.gms.tasks.Task;
@@ -106,12 +108,13 @@ public final class CustomerOrdersFragment extends Fragment {
         binding.btnViewBasket.setOnClickListener(v -> openCheckout());
         binding.customerTabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override public void onTabSelected(TabLayout.Tab tab) {
-                showCustomerSection();
+                showCustomerSection(true);
                 binding.customerScroll.scrollTo(0, 0);
             }
             @Override public void onTabUnselected(TabLayout.Tab tab) { }
             @Override public void onTabReselected(TabLayout.Tab tab) {
-                binding.customerScroll.smoothScrollTo(0, 0);
+                if (DashboardMotion.isEnabled(requireContext())) binding.customerScroll.smoothScrollTo(0, 0);
+                else binding.customerScroll.scrollTo(0, 0);
             }
         });
         binding.customerScroll.addOnLayoutChangeListener((scroll, left, top, right, bottom,
@@ -176,16 +179,20 @@ public final class CustomerOrdersFragment extends Fragment {
             binding.orders.removeAllViews();
             binding.catalogProducts.removeAllViews();
             binding.customerTabs.setVisibility(View.GONE);
-            binding.customerCatalog.setVisibility(View.GONE);
+            showSection(binding.customerCatalog, false, false, 0);
             binding.catalogMessage.setVisibility(View.GONE);
-            binding.orderHistory.setVisibility(View.GONE);
-            binding.customerHero.setVisibility(View.GONE);
+            showSection(binding.orderHistory, false, false, 0);
+            showSection(binding.customerHero, false, false, 0);
             binding.customerEmptyOrders.setVisibility(View.GONE);
-            binding.ordersHeading.setVisibility(View.GONE);
+            showSection(binding.ordersHeading, false, false, 0);
             binding.primaryAction.setVisibility(View.GONE);
             binding.retry.setVisibility(View.GONE);
             binding.message.setVisibility(View.GONE);
-            binding.customerCartBar.setVisibility(View.GONE);
+            showSection(binding.customerCartBar, false, false, 0);
+            DashboardMotion.reset(binding.catalogProducts);
+            DashboardMotion.reset(binding.orders);
+            DashboardMotion.reset(binding.customerEmptyOrders);
+            DashboardMotion.reset(binding.cartItemsBadge);
         }
     }
 
@@ -199,7 +206,7 @@ public final class CustomerOrdersFragment extends Fragment {
         int version = generation;
         staff = UserProfile.canOpen(host().role(), R.id.nav_online_requests);
         binding.ordersHeading.setText(staff ? R.string.wr_online_requests_subtitle : R.string.customer_orders_heading);
-        showCustomerSection();
+        showCustomerSection(false);
         message(getString(R.string.customer_loading), false);
 
         if (staff) {
@@ -221,7 +228,7 @@ public final class CustomerOrdersFragment extends Fragment {
                 account = profile;
                 binding.primaryAction.setVisibility(View.GONE);
                 binding.customerTabs.setVisibility(View.VISIBLE);
-                showCustomerSection();
+                showCustomerSection(false);
                 catalogMessage(R.string.customer_loading);
                 observeCatalog(version);
                 observe(requests.customerRequests(profile.getId()), version);
@@ -233,12 +240,20 @@ public final class CustomerOrdersFragment extends Fragment {
         });
     }
 
-    private void showCustomerSection() {
+    private void showCustomerSection(boolean animate) {
         boolean showOrders = staff || (account != null && isShowingOrderHistory());
-        binding.customerHero.setVisibility(showOrders ? View.GONE : View.VISIBLE);
-        binding.customerCatalog.setVisibility(account != null && !showOrders ? View.VISIBLE : View.GONE);
-        binding.ordersHeading.setVisibility(showOrders ? View.VISIBLE : View.GONE);
-        binding.orderHistory.setVisibility(showOrders ? View.VISIBLE : View.GONE);
+        showSection(binding.customerHero, !showOrders, animate, 0);
+        showSection(binding.customerCatalog, account != null && !showOrders, animate, 40);
+        showSection(binding.ordersHeading, showOrders, animate, 0);
+        showSection(binding.orderHistory, showOrders, animate, 40);
+    }
+
+    private static void showSection(View view, boolean visible, boolean animate, long delayMs) {
+        int visibility = visible ? View.VISIBLE : View.GONE;
+        if (view.getVisibility() == visibility) return;
+        view.setVisibility(visibility);
+        if (visible && animate) DashboardMotion.reveal(view, 8, delayMs);
+        else DashboardMotion.reset(view);
     }
 
     public boolean isShowingOrderHistory() {
@@ -267,6 +282,8 @@ public final class CustomerOrdersFragment extends Fragment {
             }
             if (snapshot == null || snapshot.getMetadata().isFromCache()) return;
 
+            boolean arriving = binding.orders.getChildCount() == 0
+                    && binding.customerEmptyOrders.getVisibility() != View.VISIBLE;
             List<DocumentSnapshot> rows = new ArrayList<>(snapshot.getDocuments());
             rows.sort(Comparator.comparing((DocumentSnapshot doc) -> doc.getDate("createdAt"),
                     Comparator.nullsLast(Comparator.reverseOrder())));
@@ -276,6 +293,9 @@ public final class CustomerOrdersFragment extends Fragment {
             }
             binding.customerEmptyOrders.setVisibility(!staff && rows.isEmpty() ? View.VISIBLE : View.GONE);
             message(staff && rows.isEmpty() ? getString(R.string.online_requests_empty) : "", false);
+            if (!staff && arriving && isShowingOrderHistory()) {
+                DashboardMotion.reveal(rows.isEmpty() ? binding.customerEmptyOrders : binding.orders, 6, 0);
+            }
         });
     }
 
@@ -427,9 +447,13 @@ public final class CustomerOrdersFragment extends Fragment {
                     }
                     if (snapshot == null || snapshot.getMetadata().isFromCache()) return;
 
+                    boolean arriving = activeCatalogProducts.isEmpty();
                     activeCatalogProducts = availableProducts(snapshot.getDocuments());
                     renderCatalog();
                     catalogMessage(activeCatalogProducts.isEmpty() ? R.string.customer_catalog_empty : 0);
+                    if (arriving && !activeCatalogProducts.isEmpty() && binding.customerCatalog.isShown()) {
+                        DashboardMotion.reveal(binding.catalogProducts, 8, 0);
+                    }
                 });
     }
 
@@ -470,7 +494,7 @@ public final class CustomerOrdersFragment extends Fragment {
         card.btnIncrement.setContentDescription(getString(R.string.wr_add_one, name));
         card.btnDecrement.setContentDescription(getString(R.string.wr_remove_one, name));
 
-        updateProductCardState(card, id, maxStock);
+        updateProductCardState(card, id, maxStock, false);
 
         card.btnAddProduct.setOnClickListener(v -> {
             CartItem item = cart.get(id);
@@ -483,7 +507,7 @@ public final class CustomerOrdersFragment extends Fragment {
             } else if (item.quantity < maxStock) {
                 item.quantity++;
             }
-            updateProductCardState(card, id, maxStock);
+            updateProductCardState(card, id, maxStock, true);
             updateCartBar();
         });
 
@@ -491,7 +515,7 @@ public final class CustomerOrdersFragment extends Fragment {
             CartItem item = cart.get(id);
             if (item != null && item.quantity < maxStock && cart.size() <= OrderState.MAX_LINES) {
                 item.quantity++;
-                updateProductCardState(card, id, maxStock);
+                updateProductCardState(card, id, maxStock, true);
                 updateCartBar();
             } else if (item != null && item.quantity >= maxStock) {
                 notifyUser("Maximum available stock reached for " + name);
@@ -505,7 +529,7 @@ public final class CustomerOrdersFragment extends Fragment {
                 if (item.quantity <= 0) {
                     cart.remove(id);
                 }
-                updateProductCardState(card, id, maxStock);
+                updateProductCardState(card, id, maxStock, true);
                 updateCartBar();
             }
         });
@@ -513,18 +537,20 @@ public final class CustomerOrdersFragment extends Fragment {
         row.addView(card.getRoot(), params);
     }
 
-    private void updateProductCardState(ItemCustomerProductCardBinding card, String productId, long maxStock) {
+    private void updateProductCardState(ItemCustomerProductCardBinding card, String productId,
+                                        long maxStock, boolean animate) {
         CartItem item = cart.get(productId);
         int qty = item == null ? 0 : item.quantity;
+        boolean stepperWasVisible = card.stepperContainer.getVisibility() == View.VISIBLE;
+        showSection(card.btnAddProduct, qty == 0, animate, 0);
+        showSection(card.stepperContainer, qty > 0, animate, 0);
         if (qty > 0) {
-            card.btnAddProduct.setVisibility(View.GONE);
-            card.stepperContainer.setVisibility(View.VISIBLE);
             card.stepperQuantity.setText(String.valueOf(qty));
             card.btnIncrement.setEnabled(qty < maxStock);
+            if (animate && stepperWasVisible) DashboardMotion.emphasize(card.stepperQuantity);
         } else {
-            card.btnAddProduct.setVisibility(View.VISIBLE);
-            card.stepperContainer.setVisibility(View.GONE);
             card.btnAddProduct.setEnabled(maxStock > 0);
+            DashboardMotion.reset(card.stepperQuantity);
         }
     }
 
@@ -538,13 +564,18 @@ public final class CustomerOrdersFragment extends Fragment {
         }
 
         if (totalQuantity > 0) {
-            binding.cartItemsBadge.setText(String.valueOf(totalQuantity));
+            String count = String.valueOf(totalQuantity);
+            boolean countChanged = !TextUtils.equals(binding.cartItemsBadge.getText(), count);
+            boolean barWasVisible = binding.customerCartBar.getVisibility() == View.VISIBLE;
+            binding.cartItemsBadge.setText(count);
             binding.cartItemsBadge.setContentDescription(getResources().getQuantityString(
                     R.plurals.wr_basket_items, totalQuantity, totalQuantity));
             binding.cartTotalPrice.setText(WorkflowUi.money(totalCents));
-            binding.customerCartBar.setVisibility(View.VISIBLE);
+            showSection(binding.customerCartBar, true, true, 0);
+            if (barWasVisible && countChanged) DashboardMotion.emphasize(binding.cartItemsBadge);
         } else {
-            binding.customerCartBar.setVisibility(View.GONE);
+            showSection(binding.customerCartBar, false, false, 0);
+            DashboardMotion.reset(binding.cartItemsBadge);
         }
     }
 
@@ -573,7 +604,7 @@ public final class CustomerOrdersFragment extends Fragment {
         dialogBinding.modeToggleGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
             if (isChecked) {
                 boolean delivery = checkedId == R.id.btn_mode_delivery;
-                dialogBinding.addressInputLayout.setVisibility(delivery ? View.VISIBLE : View.GONE);
+                showSection(dialogBinding.addressInputLayout, delivery, true, 0);
             }
         });
 
@@ -670,6 +701,7 @@ public final class CustomerOrdersFragment extends Fragment {
                     || cart.size() > OrderState.MAX_LINES) return;
             item.quantity++;
             updateLine.run();
+            DashboardMotion.emphasize(line.checkoutItemQty);
             updateCheckoutTotals(checkout);
             renderCatalog();
         });
@@ -681,6 +713,7 @@ public final class CustomerOrdersFragment extends Fragment {
                 checkout.checkoutItemsList.removeView(line.getRoot());
             } else {
                 updateLine.run();
+                DashboardMotion.emphasize(line.checkoutItemQty);
             }
             updateCheckoutTotals(checkout);
             renderCatalog();

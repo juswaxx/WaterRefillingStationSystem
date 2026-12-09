@@ -1,10 +1,12 @@
 package com.example.waterrefillingstationsystem.fragments;
 
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -25,6 +27,7 @@ import com.example.waterrefillingstationsystem.models.UserProfile;
 import com.example.waterrefillingstationsystem.repositories.AnalyticsRepository;
 import com.example.waterrefillingstationsystem.repositories.CustomerOrderRepository;
 import com.example.waterrefillingstationsystem.repositories.OrderRepository;
+import com.example.waterrefillingstationsystem.utils.DashboardMotion;
 import com.example.waterrefillingstationsystem.utils.Display;
 import com.example.waterrefillingstationsystem.utils.WorkflowUi;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -44,8 +47,10 @@ import java.util.Map;
 import java.util.Set;
 
 public final class DashboardFragment extends Fragment {
+    private static final String NO_VALUE = "—";
     private final List<ListenerRegistration> listeners = new ArrayList<>();
     private final Map<String, List<DocumentSnapshot>> data = new HashMap<>();
+    private final Map<String, TextView> metricValues = new HashMap<>();
     private final Set<String> pending = new HashSet<>();
     private final Set<String> unavailable = new HashSet<>();
     private FragmentDashboardBinding binding;
@@ -55,6 +60,7 @@ public final class DashboardFragment extends Fragment {
     private MainActivity home;
     private DateWindow today;
     private String role;
+    private boolean admin;
     private int generation;
     private AlertDialog activeDialog;
     private final Runnable dayRollover = this::subscribe;
@@ -65,6 +71,7 @@ public final class DashboardFragment extends Fragment {
         binding = FragmentDashboardBinding.inflate(inflater, container, false);
         home = (MainActivity) requireActivity();
         role = home.role();
+        admin = UserProfile.ADMIN.equals(role);
         repository = new AnalyticsRepository();
         stationOrders = new OrderRepository(FirebaseFirestore.getInstance());
         customerRequests = new CustomerOrderRepository();
@@ -73,6 +80,15 @@ public final class DashboardFragment extends Fragment {
         binding.retryDashboard.setOnClickListener(view -> subscribe());
         binding.btnViewAllOnline.setOnClickListener(view -> home.navigate(R.id.nav_online_requests));
         return binding.getRoot();
+    }
+
+    @Override public void onViewCreated(@NonNull View view, @Nullable Bundle savedState) {
+        super.onViewCreated(view, savedState);
+        if (admin) {
+            DashboardMotion.reveal(binding.dashboardHero, 12, 0);
+            DashboardMotion.reveal(binding.dashboardActionsHeading, 8, 45);
+            DashboardMotion.reveal(binding.dashboardActions, 8, 45);
+        }
     }
 
     @Override public void onStart() {
@@ -90,6 +106,7 @@ public final class DashboardFragment extends Fragment {
     }
 
     @Override public void onDestroyView() {
+        metricValues.clear();
         binding = null;
         super.onDestroyView();
     }
@@ -106,7 +123,7 @@ public final class DashboardFragment extends Fragment {
             binding.quickPrimary.setText(R.string.workflow_new_order);
             binding.quickPrimary.setIconResource(R.drawable.ic_workflow_add);
             binding.quickPrimary.setOnClickListener(view -> home.openNewOrder());
-            if (UserProfile.ADMIN.equals(role)) {
+            if (admin) {
                 binding.quickSecondary.setText(R.string.nav_reports);
                 binding.quickSecondary.setIconResource(R.drawable.wr_ic_reports);
                 binding.quickSecondary.setOnClickListener(view -> home.navigate(R.id.nav_reports));
@@ -138,7 +155,7 @@ public final class DashboardFragment extends Fragment {
             watch("completed", repository.completedOrders());
             watch("deliveries", repository.activeDeliveries());
             watch("products", repository.products());
-            if (UserProfile.ADMIN.equals(role)) {
+            if (admin) {
                 watch("sales", repository.sales(today));
                 watch("recent", repository.recentSales());
             }
@@ -175,8 +192,6 @@ public final class DashboardFragment extends Fragment {
         binding.dashboardProgress.setVisibility(pending.isEmpty() ? View.GONE : View.VISIBLE);
         binding.dashboardMessage.setVisibility(unavailable.isEmpty() ? View.GONE : View.VISIBLE);
         binding.retryDashboard.setVisibility(unavailable.isEmpty() ? View.GONE : View.VISIBLE);
-        binding.metrics.removeAllViews();
-
         if (UserProfile.DELIVERY.equals(role)) {
             renderDeliveryMetrics();
             return;
@@ -198,12 +213,12 @@ public final class DashboardFragment extends Fragment {
         addMetrics("Pending orders", count(data.get("pending")),
                 "Online requests", count(onlineRequests));
         addMetrics("Active deliveries", count(data.get("deliveries")), "Low-stock products",
-                products == null ? "—" : Integer.toString(lowStock.size()));
-        if (UserProfile.ADMIN.equals(role)) {
+                products == null ? NO_VALUE : Integer.toString(lowStock.size()));
+        if (admin) {
             List<DocumentSnapshot> sales = data.get("sales");
             SalesSummary summary = sales == null ? null : SalesSummary.calculate(sales(sales));
-            addMetrics("Today’s sales", summary == null ? "—" : Display.money(summary.revenueCents),
-                    "Today’s paid sales", summary == null ? "—" : Integer.toString(summary.count));
+            addMetrics("Today’s sales", summary == null ? NO_VALUE : Display.money(summary.revenueCents),
+                    "Today’s paid sales", summary == null ? NO_VALUE : Integer.toString(summary.count));
         }
         renderOnlineRequests(onlineRequests);
         renderStock(lowStock, products != null);
@@ -211,9 +226,11 @@ public final class DashboardFragment extends Fragment {
     }
 
     private void renderOnlineRequests(List<DocumentSnapshot> requests) {
+        boolean wasVisible = binding.onlineRequestsSection.getVisibility() == View.VISIBLE;
         binding.onlineRequestsList.removeAllViews();
         if (requests == null || requests.isEmpty()) {
             binding.onlineRequestsSection.setVisibility(View.GONE);
+            if (admin && wasVisible) DashboardMotion.reset(binding.onlineRequestsSection);
             return;
         }
         binding.onlineRequestsSection.setVisibility(View.VISIBLE);
@@ -253,6 +270,7 @@ public final class DashboardFragment extends Fragment {
             card.getRoot().setOnClickListener(v -> showRequestDetailsDialog(request));
             binding.onlineRequestsList.addView(card.getRoot());
         }
+        if (admin && !wasVisible) DashboardMotion.reveal(binding.onlineRequestsSection, 10, 0);
     }
 
     private void acceptRequest(DocumentSnapshot request) {
@@ -321,7 +339,7 @@ public final class DashboardFragment extends Fragment {
 
     private void renderDeliveryMetrics() {
         List<DocumentSnapshot> deliveries = data.get("deliveries");
-        String active = "—";
+        String active = NO_VALUE;
         if (deliveries != null) {
             int activeCount = 0;
             for (DocumentSnapshot delivery : deliveries) {
@@ -366,7 +384,7 @@ public final class DashboardFragment extends Fragment {
 
     private void renderRecent() {
         binding.recentList.removeAllViews();
-        if (UserProfile.ADMIN.equals(role)) {
+        if (admin) {
             List<DocumentSnapshot> recent = data.get("recent");
             if (recent == null) {
                 addLine(binding.recentList, "Waiting for transaction data", "", "");
@@ -393,23 +411,42 @@ public final class DashboardFragment extends Fragment {
     }
 
     private void addMetrics(String firstLabel, String firstValue, String secondLabel, String secondValue) {
+        if (metricValues.containsKey(firstLabel)) {
+            updateMetric(firstLabel, firstValue);
+            updateMetric(secondLabel, secondValue);
+            return;
+        }
+
         LinearLayout row = new LinearLayout(requireContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
+        int rowIndex = binding.metrics.getChildCount();
         binding.metrics.addView(row, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addMetric(row, firstLabel, firstValue, true);
         addMetric(row, secondLabel, secondValue, false);
+        if (admin) DashboardMotion.reveal(row, 10, 80 + rowIndex * 35L);
     }
 
     private void addMetric(LinearLayout row, String label, String value, boolean first) {
         ItemDashboardMetricBinding metric = ItemDashboardMetricBinding.inflate(getLayoutInflater(), row, false);
         metric.metricLabel.setText(label);
         metric.metricValue.setText(value);
+        metricValues.put(label, metric.metricValue);
         int spacing = Math.round(8 * getResources().getDisplayMetrics().density);
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         layout.bottomMargin = spacing;
         if (first) layout.setMarginEnd(spacing);
         row.addView(metric.getRoot(), layout);
+    }
+
+    private void updateMetric(String label, String value) {
+        TextView metric = metricValues.get(label);
+        if (TextUtils.equals(metric.getText(), value)) return;
+        metric.setText(value);
+        if (admin) {
+            if (NO_VALUE.equals(value)) DashboardMotion.reset(metric);
+            else DashboardMotion.reveal(metric, 4, 0);
+        }
     }
 
     private void addLine(LinearLayout target, String name, String subtitle, String value) {
@@ -431,11 +468,11 @@ public final class DashboardFragment extends Fragment {
     }
 
     private static String count(List<DocumentSnapshot> snapshots) {
-        return snapshots == null ? "—" : Integer.toString(snapshots.size());
+        return snapshots == null ? NO_VALUE : Integer.toString(snapshots.size());
     }
 
     private static String matchingStatus(List<DocumentSnapshot> snapshots, String status) {
-        if (snapshots == null) return "—";
+        if (snapshots == null) return NO_VALUE;
         int count = 0;
         for (DocumentSnapshot snapshot : snapshots) if (status.equals(snapshot.getString("status"))) count++;
         return Integer.toString(count);

@@ -382,7 +382,7 @@ service cloud.firestore {
     function validStatusChange(before, after) {
       return (before.status == 'PENDING' && after.status == 'PROCESSING') ||
         (before.status == 'PROCESSING' && after.status == 'READY_FOR_PICKUP' && after.type == 'PICKUP') ||
-        (before.status == 'PROCESSING' && after.status == 'OUT_FOR_DELIVERY' &&
+        (before.status in ['PENDING', 'PROCESSING'] && after.status == 'OUT_FOR_DELIVERY' &&
           after.type == 'DELIVERY' && after.assignedTo != '') ||
         (after.status == 'COMPLETED' &&
           (before.status in ['READY_FOR_PICKUP', 'OUT_FOR_DELIVERY'] ||
@@ -393,7 +393,7 @@ service cloud.firestore {
 
     function validCourierStatusChange(before, after) {
       return isOwner(before.assignedTo) &&
-        ((before.status == 'PROCESSING' && after.status == 'OUT_FOR_DELIVERY') ||
+        ((before.status in ['PENDING', 'PROCESSING'] && after.status == 'OUT_FOR_DELIVERY') ||
           (before.status == 'OUT_FOR_DELIVERY' && after.status == 'COMPLETED'));
     }
 

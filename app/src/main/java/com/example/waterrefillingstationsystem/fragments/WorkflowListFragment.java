@@ -90,7 +90,7 @@ abstract class WorkflowListFragment extends Fragment {
                 if (binding != null && isResumed()) openEditor();
             });
         }
-        adapter = new WorkflowRecordAdapter(deliveries, this::openRecord);
+        adapter = new WorkflowRecordAdapter(deliveries, this::openRecord, this::handleQuickDeliveryAction);
         binding.records.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.records.setAdapter(adapter);
 
@@ -303,6 +303,16 @@ abstract class WorkflowListFragment extends Fragment {
         }
         if (OrderState.CANCELLED.equals(target)) return "Cancel order";
         return "Mark " + OrderState.label(target).toLowerCase(Locale.ROOT);
+    }
+
+    private void handleQuickDeliveryAction(DocumentSnapshot doc) {
+        if (!host().isSessionReady() || busy) return;
+        String status = OrderRepository.text(doc, "status");
+        if (OrderState.OUT.equals(status)) {
+            confirmStatus(doc, OrderState.OUT, OrderState.COMPLETED, "Confirm delivery completion");
+        } else if (OrderState.PROCESSING.equals(status) || OrderState.PENDING.equals(status)) {
+            confirmStatus(doc, status, OrderState.OUT, "Start delivery");
+        }
     }
 
     private void showActions(DocumentSnapshot doc, List<RecordAction> actions) {

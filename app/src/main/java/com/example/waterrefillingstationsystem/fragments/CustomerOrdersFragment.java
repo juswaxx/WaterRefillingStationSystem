@@ -58,6 +58,7 @@ public final class CustomerOrdersFragment extends Fragment {
     private DocumentSnapshot account;
     private ListenerRegistration listener;
     private ListenerRegistration catalogListener;
+    private final List<ListenerRegistration> activeOrderListeners = new ArrayList<>();
     private AlertDialog activeDialog;
     private boolean staff;
     private int generation;
@@ -163,6 +164,10 @@ public final class CustomerOrdersFragment extends Fragment {
         account = null;
         cart.clear();
         activeCatalogProducts.clear();
+        for (ListenerRegistration lr : activeOrderListeners) {
+            lr.remove();
+        }
+        activeOrderListeners.clear();
         if (catalogListener != null) {
             catalogListener.remove();
             catalogListener = null;
@@ -339,23 +344,23 @@ public final class CustomerOrdersFragment extends Fragment {
         if (CustomerOrderRepository.CONFIRMED.equals(rawStatus)) {
             Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_success);
             if (!staff) {
-                requests.order(request.getId()).get(Source.SERVER).addOnCompleteListener(task -> {
-                    if (!isCurrent(version) || !task.isSuccessful() || task.getResult() == null || !task.getResult().exists()) return;
-                    String orderStatus = text(task.getResult(), "status");
+                activeOrderListeners.add(requests.order(request.getId()).addSnapshotListener((snapshot, error) -> {
+                    if (!isCurrent(version) || error != null || snapshot == null || !snapshot.exists()) return;
+                    String orderStatus = text(snapshot, "status");
                     if (OrderState.OUT.equals(orderStatus)) {
-                        card.orderStatus.setText("Out for Delivery 🚚");
+                        card.orderStatus.setText("🚚 On the Way");
                         Ui.setStatusColors(card.orderStatus, R.color.wr_tint, R.color.wr_dark);
                     } else if (OrderState.COMPLETED.equals(orderStatus)) {
-                        card.orderStatus.setText("Completed 🎉");
+                        card.orderStatus.setText("🎉 Delivered & Received");
                         Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_success);
                     } else if (OrderState.READY.equals(orderStatus)) {
-                        card.orderStatus.setText("Ready for Pickup 🏬");
+                        card.orderStatus.setText("🏬 Ready for Pickup");
                         Ui.setStatusColors(card.orderStatus, R.color.wr_tint, R.color.wr_dark);
                     } else if (OrderState.PROCESSING.equals(orderStatus) || OrderState.PENDING.equals(orderStatus)) {
-                        card.orderStatus.setText("Preparing Order ⚙️");
+                        card.orderStatus.setText("⚙️ Order Confirmed & Preparing");
                         Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_dark);
                     }
-                });
+                }));
             }
         } else if (CustomerOrderRepository.DECLINED.equals(rawStatus)) {
             Ui.setStatusColors(card.orderStatus, R.color.wr_customer_declined_bg, R.color.wr_danger);

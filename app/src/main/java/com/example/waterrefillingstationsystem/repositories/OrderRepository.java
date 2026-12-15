@@ -215,7 +215,12 @@ public final class OrderRepository {
             require(current.equals(expected), "This assignment changed. Reopen the order and try again.");
             require(OrderState.canAssign(text(order, "type"), text(order, "status"), false),
                     "An order can only be assigned before dispatch.");
-            return Collections.singletonMap("assignedTo", assignee);
+            Map<String, Object> updates = new HashMap<>();
+            updates.put("assignedTo", assignee);
+            if (OrderState.PENDING.equals(text(order, "status"))) {
+                updates.put("status", OrderState.PROCESSING);
+            }
+            return updates;
         });
     }
 

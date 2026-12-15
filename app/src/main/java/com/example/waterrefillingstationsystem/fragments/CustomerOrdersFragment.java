@@ -335,17 +335,34 @@ public final class CustomerOrdersFragment extends Fragment {
         card.orderDate.setText(date);
         card.orderStatus.setText(status);
 
-        switch (text(request, "status")) {
-            case CustomerOrderRepository.CONFIRMED:
-                Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_success);
-                break;
-            case CustomerOrderRepository.DECLINED:
-                Ui.setStatusColors(card.orderStatus, R.color.wr_customer_declined_bg, R.color.wr_danger);
-                break;
-            default:
-                Ui.setStatusColors(card.orderStatus, R.color.wr_warning_bg, R.color.wr_warning_text);
-                break;
+        String rawStatus = text(request, "status");
+        if (CustomerOrderRepository.CONFIRMED.equals(rawStatus)) {
+            Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_success);
+            if (!staff) {
+                requests.order(request.getId()).get(Source.SERVER).addOnCompleteListener(task -> {
+                    if (!isCurrent(version) || !task.isSuccessful() || task.getResult() == null || !task.getResult().exists()) return;
+                    String orderStatus = text(task.getResult(), "status");
+                    if (OrderState.OUT.equals(orderStatus)) {
+                        card.orderStatus.setText("Out for Delivery 🚚");
+                        Ui.setStatusColors(card.orderStatus, R.color.wr_tint, R.color.wr_dark);
+                    } else if (OrderState.COMPLETED.equals(orderStatus)) {
+                        card.orderStatus.setText("Completed 🎉");
+                        Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_success);
+                    } else if (OrderState.READY.equals(orderStatus)) {
+                        card.orderStatus.setText("Ready for Pickup 🏬");
+                        Ui.setStatusColors(card.orderStatus, R.color.wr_tint, R.color.wr_dark);
+                    } else if (OrderState.PROCESSING.equals(orderStatus) || OrderState.PENDING.equals(orderStatus)) {
+                        card.orderStatus.setText("Preparing Order ⚙️");
+                        Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_dark);
+                    }
+                });
+            }
+        } else if (CustomerOrderRepository.DECLINED.equals(rawStatus)) {
+            Ui.setStatusColors(card.orderStatus, R.color.wr_customer_declined_bg, R.color.wr_danger);
+        } else {
+            Ui.setStatusColors(card.orderStatus, R.color.wr_warning_bg, R.color.wr_warning_text);
         }
+
         card.getRoot().setContentDescription(getString(R.string.customer_order_button, label, amount, status, date));
         card.getRoot().setOnClickListener(view -> showRequest(request, version));
         binding.orders.addView(card.getRoot());

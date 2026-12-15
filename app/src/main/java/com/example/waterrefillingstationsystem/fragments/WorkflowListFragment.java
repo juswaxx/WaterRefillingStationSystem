@@ -227,7 +227,9 @@ abstract class WorkflowListFragment extends Fragment {
                 .setNegativeButton("Close", null);
 
         List<RecordAction> actions = actions(doc);
-        if (!actions.isEmpty()) {
+        if (actions.size() == 1) {
+            builder.setPositiveButton(actions.get(0).label, (clicked, which) -> actions.get(0).run.run());
+        } else if (actions.size() > 1) {
             builder.setPositiveButton("Actions", (clicked, which) -> showActions(doc, actions));
         }
         showDialog(doc.getId(), builder);
@@ -273,8 +275,14 @@ abstract class WorkflowListFragment extends Fragment {
         String type = deliveryScreen() ? OrderState.DELIVERY : OrderRepository.text(doc, "type");
         String assigned = OrderRepository.text(doc, "assignedTo");
         List<RecordAction> actions = new ArrayList<>();
-        for (String target : OrderState.next(type, status, !assigned.isEmpty(),
-                OrderState.PAID.equals(payment), courier())) {
+        List<String> nextTargets = new ArrayList<>(OrderState.next(type, status, !assigned.isEmpty(),
+                OrderState.PAID.equals(payment), courier()));
+        if (courier() && nextTargets.isEmpty() && !assigned.isEmpty()) {
+            if (OrderState.PENDING.equals(status) || OrderState.PROCESSING.equals(status)) {
+                nextTargets.add(OrderState.OUT);
+            }
+        }
+        for (String target : nextTargets) {
             String label = actionLabel(target);
             actions.add(new RecordAction(label, () -> confirmStatus(doc, status, target, label)));
         }

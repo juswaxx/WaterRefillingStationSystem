@@ -36,7 +36,7 @@ public final class OrderState {
         List<String> actions = new ArrayList<>();
         if (courier) {
             if (assigned && DELIVERY.equals(type)) {
-                if (PROCESSING.equals(status)) actions.add(OUT);
+                if (PENDING.equals(status) || PROCESSING.equals(status)) actions.add(OUT);
                 if (OUT.equals(status)) actions.add(COMPLETED);
             }
             return actions;

@@ -31,8 +31,9 @@ public final class OrderStateTest {
 
     @Test
     public void courierCanOnlyDispatchAndCompleteAssignedDelivery() {
-        assertTrue(next(DELIVERY, PENDING, true, false, true).isEmpty());
+        assertTrue(next(DELIVERY, PENDING, false, false, true).isEmpty());
         assertTrue(next(DELIVERY, PROCESSING, false, false, true).isEmpty());
+        assertEquals(Collections.singletonList(OUT), next(DELIVERY, PENDING, true, false, true));
         assertEquals(Collections.singletonList(OUT), next(DELIVERY, PROCESSING, true, false, true));
         assertEquals(Collections.singletonList(COMPLETED), next(DELIVERY, OUT, true, true, true));
         assertFalse(canAssign(DELIVERY, PROCESSING, true));

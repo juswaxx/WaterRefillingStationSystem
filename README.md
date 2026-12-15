@@ -8,8 +8,8 @@ WaterRefill is a Water Refilling Station Management System for an Event-Driven P
 | --- | --- |
 | Administrator | View the station dashboard and sales reports, manage team accounts, customers, products, stock, orders, payments, deliveries, and station settings. |
 | Staff | View the operational dashboard, manage customers, create and process orders, record payments, monitor inventory, and assign or reassign deliveries. |
-| Delivery personnel | View their assigned deliveries and related contact details, mark an assigned delivery out for delivery, confirm its completion, and view their delivery history. |
-| Customer | Create an account, browse available products, request pickup or delivery, choose a payment method, and track their own orders. |
+| Delivery personnel | View assigned deliveries and contact details, start and finish deliveries, and view delivery history. |
+| Customer | Create an account, shop products, request pickup or delivery, track orders, and confirm receipt of deliveries. |
 
 The app has a splash screen, email and password sign-in, password visibility and reset, a persisted Firebase session, and logout confirmation. Navigation reflects the current Firestore role. Employee accounts require an active employee profile. Customers complete their contact profile after signing in. Customer and product deactivation preserves order history. Low-stock alerts use each active product's stored quantity and threshold.
 
@@ -96,7 +96,7 @@ Document IDs are the record identifiers. Related records use string IDs, includi
 | `customers/{customerId}` | `name`, `phone`, `address`, `active` (boolean), `createdAt` (registration time), `updatedAt`. |
 | `products/{productId}` | `name`, `description`, `containerSize`, `priceCents`, `quantity`, `lowStockThreshold`, `active` (boolean), `lastStockLogId`, `createdAt`, `updatedAt`. `lastStockLogId` is empty until the first stock movement. |
 | `orders/{orderId}` | `customerId`, `customerName`, `customerPhone`, `customerAddress`, `items` (line item array), `totalCents`, `type`, `paymentMethod`, `paymentStatus`, `status`, `assignedTo` (courier UID or empty string), `notes`, `createdBy` (operator UID), `createdAt`, `updatedAt`. An anonymous walk-in stores an empty customer ID, phone and address. An online order uses the confirmed request ID, stores `online: true`, and uses the customer's Auth UID as `customerId`. |
-| `deliveries/{orderId}` | `assignedTo`, `status`, `customerName`, `customerPhone`, `customerAddress`, `items`, `totalCents`, `paymentStatus`, `notes`, `createdAt`, `updatedAt`. This record is created on assignment and updated with the order. |
+| `deliveries/{orderId}` | `assignedTo`, `status`, `customerName`, `customerPhone`, `customerAddress`, `items`, `totalCents`, `paymentStatus`, `notes`, `createdAt`, `updatedAt`, and `online` for online orders. This record is created on assignment and updated with the order. |
 | `transactions/{orderId}` | `items`, `totalCents`, `customerName`, `paymentMethod`, `createdAt` (when the order satisfies both sale conditions). This record is immutable. |
 | `inventory_logs/{eventId}` | `productId`, `orderId` (empty for manual events), `actorUid`, `reason` (`INITIAL`, `ADJUSTMENT`, `DEDUCTION`, `RESTORATION`), `quantityBefore`, `quantityAfter`, `delta`, `createdAt`. Stock movements caused by orders have IDs in the form `<orderId>_<productId>_<reason>`. |
 
@@ -107,7 +107,7 @@ Composite indexes support deliveries filtered by `assignedTo` and online request
 ## Order, stock, and sales behavior
 
 - An order starts **Pending** and **Unpaid**. Saving reserves stock in the same transaction as the order and its inventory log entries. The repository reads the current products, validates availability and the catalog price, and prevents negative stock. Repeating a submitted action reuses its order or event ID.
-- A pickup progresses through **Processing → Ready for Pickup → Completed**. An assigned delivery progresses through **Processing → Out for Delivery → Completed**. Walk-ins can be completed from **Pending** or **Processing**. Eligible unpaid orders can be cancelled and the same transaction restores their reserved stock.
+- A pickup progresses through **Processing → Ready for Pickup → Completed**. An online delivery progresses through **Processing → Out for Delivery → Received by Customer → Completed**. For a delivery entered at the station, the courier confirms handoff directly. Walk-ins can be completed from **Pending** or **Processing**. Eligible unpaid orders can be cancelled and the same transaction restores their reserved stock.
 - An administrator or staff member can assign or reassign a pending or processing delivery to an active delivery account. The assignment and subsequent status or payment changes update the delivery mirror in the same Firestore transaction. Delivery personnel can perform the dispatch and completion actions on their own assignments.
 - **Record payment** changes **Unpaid** to **Paid**. The sale is recorded when the order becomes both paid and completed, regardless of which event happens first. Its document ID is the order ID, so one order contributes at most one sale. Cancelled and unpaid orders are excluded from revenue.
 - Sales reports group by the transaction timestamp in **Asia/Manila**. Today spans the local calendar day, the week runs Monday through Sunday, and the month uses calendar boundaries. Custom ranges include both selected dates. Reports show revenue, completed paid transaction count, transaction details, and best-selling products ranked by units.
@@ -151,7 +151,7 @@ npx -y firebase-tools@latest emulators:exec --only "auth,firestore" --project de
 1. Sign in as the administrator. Create an active product with stock of 10 units and a threshold of 8. Create a customer and provision a staff account and two delivery accounts.
 2. As staff, create a pickup for two units. Verify the total and a new low-stock alert at eight units. Cancel the unpaid order. Verify that stock returns to ten and there is no sale.
 3. Create a paid walk-in and complete it. Verify one transaction in the administrator's daily report. Create another order and complete it before recording payment. Verify that it appears in sales only after payment.
-4. Create a delivery with a customer. Assign it as administrator and move it to **Processing**. Sign in as the assigned courier and confirm dispatch and completion. Verify the corresponding order changes, and check that the second courier cannot see the first courier's delivery.
+4. Submit a delivery request as a customer. Confirm it as administrator, then open **Orders → Actions → Assign delivery**. Tap **Start delivery** as the assigned courier. Check **Out for Delivery** in the customer’s order history and tap **Received item** after handoff. Return to the same courier account and tap **Finish delivery**. Verify the administrator sees **Completed** and the second courier cannot see the assignment.
 5. Deactivate a customer and a product. Confirm they no longer appear as new order choices and the existing transactions still show their historical details. Try a stock adjustment below zero and verify the inventory is unchanged.
 6. Check the report's weekly, monthly, and custom dates. Check session restoration after relaunch, password reset, logout confirmation, and the access gate after a profile is disabled.
 

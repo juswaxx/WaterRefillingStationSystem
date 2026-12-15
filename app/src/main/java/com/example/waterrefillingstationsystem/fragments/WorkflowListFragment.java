@@ -90,7 +90,8 @@ abstract class WorkflowListFragment extends Fragment {
                 if (binding != null && isResumed()) openEditor();
             });
         }
-        adapter = new WorkflowRecordAdapter(deliveries, this::openRecord, this::handleQuickDeliveryAction);
+        adapter = new WorkflowRecordAdapter(deliveries, this::openRecord,
+                deliveries && courier() ? this::handleQuickDeliveryAction : null);
         binding.records.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.records.setAdapter(adapter);
 
@@ -275,15 +276,12 @@ abstract class WorkflowListFragment extends Fragment {
         String type = deliveryScreen() ? OrderState.DELIVERY : OrderRepository.text(doc, "type");
         String assigned = OrderRepository.text(doc, "assignedTo");
         List<RecordAction> actions = new ArrayList<>();
-        List<String> nextTargets = new ArrayList<>(OrderState.next(type, status, !assigned.isEmpty(),
-                OrderState.PAID.equals(payment), courier()));
-        if (courier() && nextTargets.isEmpty() && !assigned.isEmpty()) {
-            if (OrderState.PENDING.equals(status) || OrderState.PROCESSING.equals(status)) {
-                nextTargets.add(OrderState.OUT);
-            }
-        }
+        boolean onlineDelivery = OrderState.DELIVERY.equals(type)
+                && Boolean.TRUE.equals(doc.getBoolean("online"));
+        List<String> nextTargets = OrderState.next(type, status, !assigned.isEmpty(),
+                OrderState.PAID.equals(payment), courier(), onlineDelivery);
         for (String target : nextTargets) {
-            String label = actionLabel(target);
+            String label = actionLabel(type, target);
             actions.add(new RecordAction(label, () -> confirmStatus(doc, status, target, label)));
         }
         if (!deliveryScreen() && OrderState.canPay(status, payment, courier())) {
@@ -296,22 +294,24 @@ abstract class WorkflowListFragment extends Fragment {
         return actions;
     }
 
-    private String actionLabel(String target) {
+    private String actionLabel(String type, String target) {
         if (OrderState.OUT.equals(target)) return "Start delivery";
         if (OrderState.COMPLETED.equals(target)) {
-            return deliveryScreen() ? "Confirm delivery completion" : "Complete order";
+            return OrderState.DELIVERY.equals(type) ? "Finish delivery" : "Complete order";
         }
         if (OrderState.CANCELLED.equals(target)) return "Cancel order";
         return "Mark " + OrderState.label(target).toLowerCase(Locale.ROOT);
     }
 
     private void handleQuickDeliveryAction(DocumentSnapshot doc) {
-        if (!host().isSessionReady() || busy) return;
+        if (!host().isSessionReady() || busy || !courier()) return;
         String status = OrderRepository.text(doc, "status");
-        if (OrderState.OUT.equals(status)) {
-            confirmStatus(doc, OrderState.OUT, OrderState.COMPLETED, "Confirm delivery completion");
-        } else if (OrderState.PROCESSING.equals(status) || OrderState.PENDING.equals(status)) {
-            confirmStatus(doc, status, OrderState.OUT, "Start delivery");
+        boolean online = Boolean.TRUE.equals(doc.getBoolean("online"));
+        List<String> targets = OrderState.next(OrderState.DELIVERY, status,
+                host().uid().equals(OrderRepository.text(doc, "assignedTo")), false, true, online);
+        if (!targets.isEmpty()) {
+            String target = targets.get(0);
+            confirmStatus(doc, status, target, actionLabel(OrderState.DELIVERY, target));
         }
     }
 
@@ -328,7 +328,8 @@ abstract class WorkflowListFragment extends Fragment {
         String message = "Change status to " + OrderState.label(status) + "?";
         if (OrderState.CANCELLED.equals(status)) {
             message = "Cancel this order and return its reserved items to inventory?";
-        } else if (deliveryScreen() && OrderState.COMPLETED.equals(status)) {
+        } else if (OrderState.COMPLETED.equals(status) && (deliveryScreen()
+                || OrderState.DELIVERY.equals(OrderRepository.text(doc, "type")))) {
             message = "Confirm that the items were delivered to "
                     + OrderRepository.text(doc, "customerName") + "?";
         }

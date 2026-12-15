@@ -178,7 +178,11 @@ public final class OrderRepository {
             String type = text(order, "type");
             boolean assigned = !text(order, "assignedTo").isEmpty();
             boolean paid = OrderState.PAID.equals(text(order, "paymentStatus"));
-            require(OrderState.next(type, status, assigned, paid, courier).contains(target),
+            boolean onlineDelivery = OrderState.DELIVERY.equals(type)
+                    && Boolean.TRUE.equals(order.getBoolean("online"));
+            require(!onlineDelivery || !OrderState.OUT.equals(status) || !OrderState.COMPLETED.equals(target),
+                    "The customer must confirm receipt before you can finish this delivery.");
+            require(OrderState.next(type, status, assigned, paid, courier, onlineDelivery).contains(target),
                     "This status change is no longer available.");
             if (OrderState.CANCELLED.equals(target)) {
                 // Read all products before writing the restoration. The status check runs again on retry.
@@ -195,6 +199,22 @@ public final class OrderRepository {
                 }
             }
             return Collections.singletonMap("status", target);
+        });
+    }
+
+    public Task<Void> confirmReceipt(String id, String customerUid) {
+        return mutate(id, customerUid, false, (transaction, order) -> {
+            require(Boolean.TRUE.equals(order.getBoolean("online"))
+                            && customerUid.equals(text(order, "customerId"))
+                            && OrderState.DELIVERY.equals(text(order, "type"))
+                            && !text(order, "assignedTo").isEmpty(),
+                    "This delivery is unavailable for receipt confirmation.");
+            String status = text(order, "status");
+            if (OrderState.RECEIVED.equals(status) || OrderState.COMPLETED.equals(status)) {
+                return Collections.emptyMap();
+            }
+            require(OrderState.OUT.equals(status), "This order is no longer out for delivery.");
+            return Collections.singletonMap("status", OrderState.RECEIVED);
         });
     }
 
@@ -245,6 +265,7 @@ public final class OrderRepository {
                 mirror.put("assignedTo", assignment);
                 mirror.put("status", status);
                 mirror.put("paymentStatus", payment);
+                if (Boolean.TRUE.equals(order.getBoolean("online"))) mirror.put("online", true);
                 mirror.put("updatedAt", FieldValue.serverTimestamp());
                 if (previousAssignment.isEmpty()) {
                     for (String key : new String[]{"customerName", "customerPhone", "customerAddress",

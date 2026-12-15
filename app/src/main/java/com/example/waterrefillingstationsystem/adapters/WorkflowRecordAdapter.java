@@ -85,15 +85,26 @@ public final class WorkflowRecordAdapter extends
         String payment = OrderRepository.text(doc, "paymentStatus");
 
         if (deliveries) {
+            boolean online = Boolean.TRUE.equals(doc.getBoolean("online"));
+            binding.btnAction.setVisibility(View.GONE);
             switch (status) {
                 case OrderState.OUT:
-                    binding.status.setText("🚚 On the Way · " + WorkflowUi.label(payment));
+                    binding.status.setText((online ? "Out for Delivery · Awaiting Receipt" : "Out for Delivery")
+                            + " · " + WorkflowUi.label(payment));
                     Ui.setStatusColors(binding.status, R.color.wr_tint, R.color.wr_dark);
-                    binding.btnAction.setText("Mark Delivered 🎉");
+                    if (!online && onQuickAction != null) {
+                        binding.btnAction.setText("Finish delivery");
+                        binding.btnAction.setVisibility(View.VISIBLE);
+                    }
+                    break;
+                case OrderState.RECEIVED:
+                    binding.status.setText(WorkflowUi.label(status) + " · " + WorkflowUi.label(payment));
+                    Ui.setStatusColors(binding.status, R.color.wr_customer_confirmed_bg, R.color.wr_success);
+                    binding.btnAction.setText("Finish delivery");
                     binding.btnAction.setVisibility(onQuickAction != null ? View.VISIBLE : View.GONE);
                     break;
                 case OrderState.COMPLETED:
-                    binding.status.setText("🎉 Delivered & Received · " + WorkflowUi.label(payment));
+                    binding.status.setText("Delivered · " + WorkflowUi.label(payment));
                     Ui.setStatusColors(binding.status, R.color.wr_customer_confirmed_bg, R.color.wr_success);
                     binding.btnAction.setVisibility(View.GONE);
                     break;
@@ -102,11 +113,16 @@ public final class WorkflowRecordAdapter extends
                     Ui.setStatusColors(binding.status, R.color.wr_customer_declined_bg, R.color.wr_danger);
                     binding.btnAction.setVisibility(View.GONE);
                     break;
-                default:
-                    binding.status.setText("⚙️ Ready for Dispatch · " + WorkflowUi.label(payment));
+                case OrderState.PROCESSING:
+                case OrderState.PENDING:
+                    binding.status.setText("Ready for Dispatch · " + WorkflowUi.label(payment));
                     Ui.setStatusColors(binding.status, R.color.wr_warning_bg, R.color.wr_warning_text);
-                    binding.btnAction.setText("Start Delivery 🚚");
+                    binding.btnAction.setText("Start delivery");
                     binding.btnAction.setVisibility(onQuickAction != null ? View.VISIBLE : View.GONE);
+                    break;
+                default:
+                    binding.status.setText(WorkflowUi.label(status) + " · " + WorkflowUi.label(payment));
+                    Ui.setStatusColors(binding.status, R.color.wr_tint, R.color.wr_dark);
                     break;
             }
             String address = OrderRepository.text(doc, "customerAddress");

@@ -312,18 +312,31 @@ test('customer sign-up, private delivery requests, staff confirmation, and produ
   await read(admin.token, 'transactions/' + id, 404);
 
   const deliveryPath = 'deliveries/' + id;
-  const delivery = { assignedTo: courier.uid, status: 'PENDING', customerName: shopper.name,
+  const delivery = { assignedTo: courier.uid, status: 'PROCESSING', customerName: shopper.name,
     customerPhone: phone, customerAddress: location, items, totalCents, notes: order.notes,
-    paymentStatus: 'UNPAID' };
-  await commit(operator.token, [
-    write(orderPath, { assignedTo: courier.uid }, { merge: true }),
-    write(deliveryPath, delivery, { create: true }),
-  ]);
+    paymentStatus: 'UNPAID', online: true };
+  const assignment = write(orderPath, { assignedTo: courier.uid, status: 'PROCESSING' }, { merge: true });
+  await commit(admin.token, [assignment], 403);
+  await commit(admin.token, [assignment, write(deliveryPath, delivery, { create: true })]);
+  await read(shopper.token, deliveryPath, 403);
+
   function mirror(values) {
     return [write(orderPath, values, { merge: true }), write(deliveryPath, values, { merge: true })];
   }
-  await commit(operator.token, mirror({ status: 'PROCESSING' }));
+  await commit(shopper.token, mirror({ status: 'RECEIVED' }), 403);
+  await commit(admin.token, mirror({ status: 'OUT_FOR_DELIVERY' }), 403);
   await commit(courier.token, mirror({ status: 'OUT_FOR_DELIVERY' }));
+  assert.equal((await read(shopper.token, orderPath)).fields.status.stringValue, 'OUT_FOR_DELIVERY');
+
+  await commit(courier.token, mirror({ status: 'COMPLETED' }), 403);
+  await commit(courier.token, mirror({ status: 'RECEIVED' }), 403);
+  await commit(other.token, mirror({ status: 'RECEIVED' }), 403);
+  await commit(shopper.token, mirror({ status: 'RECEIVED', paymentStatus: 'PAID' }), 403);
+  await commit(shopper.token, [write(orderPath, { status: 'RECEIVED' }, { merge: true })], 403);
+  await commit(shopper.token, mirror({ status: 'RECEIVED' }));
+  assert.equal((await read(courier.token, deliveryPath)).fields.status.stringValue, 'RECEIVED');
+  await commit(shopper.token, mirror({ status: 'COMPLETED' }), 403);
+  await commit(admin.token, mirror({ status: 'COMPLETED' }), 403);
   await commit(operator.token, mirror({ paymentStatus: 'PAID' }));
   await read(admin.token, 'transactions/' + id, 404);
   const sale = write('transactions/' + id, { items, totalCents, customerName: shopper.name,

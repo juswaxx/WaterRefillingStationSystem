@@ -14,6 +14,7 @@ public final class OrderState {
     public static final String PROCESSING = "PROCESSING";
     public static final String READY = "READY_FOR_PICKUP";
     public static final String OUT = "OUT_FOR_DELIVERY";
+    public static final String RECEIVED = "RECEIVED";
     public static final String COMPLETED = "COMPLETED";
     public static final String CANCELLED = "CANCELLED";
     public static final String PAID = "PAID";
@@ -27,17 +28,17 @@ public final class OrderState {
     public static final List<String> PAYMENTS = Collections.unmodifiableList(
             Arrays.asList("CASH", "GCASH", "BANK_TRANSFER"));
     public static final List<String> STATUSES = Collections.unmodifiableList(
-            Arrays.asList(PENDING, PROCESSING, READY, OUT, COMPLETED, CANCELLED));
+            Arrays.asList(PENDING, PROCESSING, READY, OUT, RECEIVED, COMPLETED, CANCELLED));
 
     private OrderState() {}
 
     public static List<String> next(String type, String status, boolean assigned,
-                                    boolean paid, boolean courier) {
+                                    boolean paid, boolean courier, boolean onlineDelivery) {
         List<String> actions = new ArrayList<>();
         if (courier) {
             if (assigned && DELIVERY.equals(type)) {
                 if (PENDING.equals(status) || PROCESSING.equals(status)) actions.add(OUT);
-                if (OUT.equals(status)) actions.add(COMPLETED);
+                if ((onlineDelivery ? RECEIVED : OUT).equals(status)) actions.add(COMPLETED);
             }
             return actions;
         }
@@ -48,11 +49,11 @@ public final class OrderState {
         if (PROCESSING.equals(status)) {
             if (PICKUP.equals(type)) actions.add(READY);
             if (WALK_IN.equals(type)) actions.add(COMPLETED);
-            if (DELIVERY.equals(type) && assigned) actions.add(OUT);
+            if (DELIVERY.equals(type) && assigned && !onlineDelivery) actions.add(OUT);
         }
-        if (READY.equals(status) || OUT.equals(status)) actions.add(COMPLETED);
+        if (READY.equals(status) || (OUT.equals(status) && !onlineDelivery)) actions.add(COMPLETED);
         if (!paid && STATUSES.contains(status) && !COMPLETED.equals(status)
-                && !CANCELLED.equals(status)) {
+                && !RECEIVED.equals(status) && !CANCELLED.equals(status)) {
             actions.add(CANCELLED);
         }
         return actions;
@@ -81,6 +82,7 @@ public final class OrderState {
             case PROCESSING: return "Processing";
             case READY: return "Ready for Pickup";
             case OUT: return "Out for Delivery";
+            case RECEIVED: return "Received by Customer";
             case COMPLETED: return "Completed";
             case CANCELLED: return "Cancelled";
             case PAID: return "Paid";

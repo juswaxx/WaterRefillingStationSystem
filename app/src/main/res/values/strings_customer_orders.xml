@@ -58,4 +58,9 @@
     <string name="customer_order_contact">%1$s · %2$s</string>
     <string name="customer_order_total">%1$s · %2$s · %3$s</string>
     <string name="customer_payment_status">Payment: %1$s</string>
+    <string name="customer_received_item">Received item</string>
+    <string name="customer_receipt_prompt">Confirm that you received all items in this delivery.</string>
+    <string name="customer_receipt_success">Receipt confirmed. Your courier can finish the delivery.</string>
+    <string name="customer_delivered">Delivered</string>
+    <string name="customer_tracking_unavailable">Tracking temporarily unavailable</string>
 </resources>

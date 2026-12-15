@@ -151,7 +151,7 @@ public final class DashboardFragment extends Fragment {
             watch("customers", repository.customers());
             watch("today", repository.todayOrders(today));
             watch("pending", repository.pendingOrders());
-            watch("onlineRequests", repository.pendingCustomerRequests());
+            watch("onlineRequests", customerRequests.pendingRequests());
             watch("completed", repository.completedOrders());
             watch("deliveries", repository.activeDeliveries());
             watch("products", repository.products());
@@ -234,7 +234,11 @@ public final class DashboardFragment extends Fragment {
             return;
         }
         binding.onlineRequestsSection.setVisibility(View.VISIBLE);
-        for (DocumentSnapshot request : requests) {
+        List<DocumentSnapshot> newestFirst = new ArrayList<>(requests);
+        newestFirst.sort(java.util.Comparator.comparing(
+                (DocumentSnapshot request) -> request.getDate("createdAt"),
+                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+        for (DocumentSnapshot request : newestFirst) {
             ItemAdminOnlineRequestBinding card = ItemAdminOnlineRequestBinding.inflate(
                     getLayoutInflater(), binding.onlineRequestsList, false);
             String name = text(request, "customerName");
@@ -359,7 +363,7 @@ public final class DashboardFragment extends Fragment {
         }
         for (DocumentSnapshot delivery : deliveries.subList(0, Math.min(5, deliveries.size()))) {
             addLine(binding.recentList, delivery.getString("customerName"), date(delivery, "updatedAt"),
-                    Display.label(delivery.getString("status")));
+                     WorkflowUi.label(OrderRepository.text(delivery, "status")));
         }
         if (deliveries.isEmpty()) addLine(binding.recentList, "No assigned deliveries", "", "");
     }

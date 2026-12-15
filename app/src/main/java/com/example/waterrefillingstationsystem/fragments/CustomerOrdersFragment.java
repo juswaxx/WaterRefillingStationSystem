@@ -164,10 +164,7 @@ public final class CustomerOrdersFragment extends Fragment {
         account = null;
         cart.clear();
         activeCatalogProducts.clear();
-        for (ListenerRegistration lr : activeOrderListeners) {
-            lr.remove();
-        }
-        activeOrderListeners.clear();
+        stopOrderListeners();
         if (catalogListener != null) {
             catalogListener.remove();
             catalogListener = null;
@@ -276,10 +273,16 @@ public final class CustomerOrdersFragment extends Fragment {
         if (text != 0) binding.catalogMessage.setText(text);
     }
 
+    private void stopOrderListeners() {
+        for (ListenerRegistration orderListener : activeOrderListeners) orderListener.remove();
+        activeOrderListeners.clear();
+    }
+
     private void observe(Query query, int version) {
         listener = query.addSnapshotListener(MetadataChanges.INCLUDE, (snapshot, error) -> {
             if (!isCurrent(version)) return;
             if (error != null) {
+                stopOrderListeners();
                 binding.orders.removeAllViews();
                 binding.customerEmptyOrders.setVisibility(View.GONE);
                 message(loadError(error), true);
@@ -292,6 +295,7 @@ public final class CustomerOrdersFragment extends Fragment {
             List<DocumentSnapshot> rows = new ArrayList<>(snapshot.getDocuments());
             rows.sort(Comparator.comparing((DocumentSnapshot doc) -> doc.getDate("createdAt"),
                     Comparator.nullsLast(Comparator.reverseOrder())));
+            stopOrderListeners();
             binding.orders.removeAllViews();
             for (DocumentSnapshot request : rows) {
                 addRequestCard(request, version);
@@ -341,27 +345,38 @@ public final class CustomerOrdersFragment extends Fragment {
         card.orderStatus.setText(status);
 
         String rawStatus = text(request, "status");
-        if (CustomerOrderRepository.CONFIRMED.equals(rawStatus)) {
-            Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_success);
-            if (!staff) {
-                activeOrderListeners.add(requests.order(request.getId()).addSnapshotListener((snapshot, error) -> {
-                    if (!isCurrent(version) || error != null || snapshot == null || !snapshot.exists()) return;
-                    String orderStatus = text(snapshot, "status");
-                    if (OrderState.OUT.equals(orderStatus)) {
-                        card.orderStatus.setText("🚚 On the Way");
-                        Ui.setStatusColors(card.orderStatus, R.color.wr_tint, R.color.wr_dark);
-                    } else if (OrderState.COMPLETED.equals(orderStatus)) {
-                        card.orderStatus.setText("🎉 Delivered & Received");
-                        Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_success);
-                    } else if (OrderState.READY.equals(orderStatus)) {
-                        card.orderStatus.setText("🏬 Ready for Pickup");
-                        Ui.setStatusColors(card.orderStatus, R.color.wr_tint, R.color.wr_dark);
-                    } else if (OrderState.PROCESSING.equals(orderStatus) || OrderState.PENDING.equals(orderStatus)) {
-                        card.orderStatus.setText("⚙️ Order Confirmed & Preparing");
-                        Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_dark);
-                    }
-                }));
-            }
+        if (CustomerOrderRepository.CONFIRMED.equals(rawStatus) && !staff) {
+            Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_dark);
+            String orderDate = date;
+            ListenerRegistration orderListener = requests.order(request.getId()).addSnapshotListener(
+                    MetadataChanges.INCLUDE, (snapshot, error) -> {
+                        if (!isCurrent(version)) return;
+                        card.receivedItem.setVisibility(View.GONE);
+                        if (error != null || snapshot == null || !snapshot.exists()) {
+                            card.orderStatus.setText(R.string.customer_tracking_unavailable);
+                            return;
+                        }
+                        String orderStatus = text(snapshot, "status");
+                        String displayStatus = OrderState.COMPLETED.equals(orderStatus)
+                                && OrderState.DELIVERY.equals(type)
+                                ? getString(R.string.customer_delivered) : WorkflowUi.label(orderStatus);
+                        card.orderStatus.setText(displayStatus);
+                        card.getRoot().setContentDescription(getString(R.string.customer_order_button,
+                                label, amount, displayStatus, orderDate));
+                        if (OrderState.CANCELLED.equals(orderStatus)) {
+                            Ui.setStatusColors(card.orderStatus, R.color.wr_customer_declined_bg, R.color.wr_danger);
+                        } else if (OrderState.RECEIVED.equals(orderStatus) || OrderState.COMPLETED.equals(orderStatus)) {
+                            Ui.setStatusColors(card.orderStatus, R.color.wr_customer_confirmed_bg, R.color.wr_success);
+                        } else {
+                            Ui.setStatusColors(card.orderStatus, R.color.wr_tint, R.color.wr_dark);
+                        }
+                        if (OrderState.DELIVERY.equals(type) && OrderState.OUT.equals(orderStatus)
+                                && !snapshot.getMetadata().isFromCache()) {
+                            card.receivedItem.setVisibility(View.VISIBLE);
+                        }
+                    });
+            activeOrderListeners.add(orderListener);
+            card.receivedItem.setOnClickListener(view -> confirmReceipt(request.getId(), version));
         } else if (CustomerOrderRepository.DECLINED.equals(rawStatus)) {
             Ui.setStatusColors(card.orderStatus, R.color.wr_customer_declined_bg, R.color.wr_danger);
         } else {
@@ -371,6 +386,18 @@ public final class CustomerOrdersFragment extends Fragment {
         card.getRoot().setContentDescription(getString(R.string.customer_order_button, label, amount, status, date));
         card.getRoot().setOnClickListener(view -> showRequest(request, version));
         binding.orders.addView(card.getRoot());
+    }
+
+    private void confirmReceipt(String orderId, int version) {
+        if (!isCurrent(version) || !host().isSessionReady()) return;
+        AlertDialog dialog = showDialog(new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.customer_received_item)
+                .setMessage(R.string.customer_receipt_prompt)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.customer_received_item, null));
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view ->
+                submit(dialog, stationOrders.confirmReceipt(orderId, host().uid()),
+                        R.string.customer_receipt_success, false));
     }
 
     private String requestStatus(DocumentSnapshot request) {

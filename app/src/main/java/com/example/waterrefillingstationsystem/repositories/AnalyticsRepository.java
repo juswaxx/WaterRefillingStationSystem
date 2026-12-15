@@ -1,6 +1,7 @@
 package com.example.waterrefillingstationsystem.repositories;
 
 import com.example.waterrefillingstationsystem.models.DateWindow;
+import com.example.waterrefillingstationsystem.models.OrderState;
 import com.google.firebase.Timestamp;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.Query;
@@ -30,19 +31,14 @@ public final class AnalyticsRepository {
         return db.collection("orders").whereEqualTo("status", "PENDING");
     }
 
-    public Query pendingCustomerRequests() {
-        return db.collection("customer_requests")
-                .whereEqualTo("status", "SUBMITTED")
-                .orderBy("createdAt", Query.Direction.DESCENDING);
-    }
-
     public Query completedOrders() {
         return db.collection("orders").whereEqualTo("status", "COMPLETED");
     }
 
     public Query activeDeliveries() {
         return db.collection("deliveries")
-                .whereIn("status", Arrays.asList("PENDING", "PROCESSING", "OUT_FOR_DELIVERY"));
+                .whereIn("status", Arrays.asList(OrderState.PENDING, OrderState.PROCESSING,
+                        OrderState.OUT, OrderState.RECEIVED));
     }
 
     public Query assignedDeliveries(String uid) {

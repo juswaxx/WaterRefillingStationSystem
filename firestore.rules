@@ -17,7 +17,7 @@ rules_version = '2';
 //   assignedTo and updatedAt. IDs, text and enums are strings; amounts are integer cents.
 //   Each of 1–3 items is {productId, productName, quantity, unitPriceCents}.
 // deliveries/{orderId}: assignedTo, status, customerName/Phone/Address, items, totalCents,
-//   paymentStatus, notes mirror the associated order. createdAt is immutable.
+//   paymentStatus, notes and optional online flag mirror the order. createdAt is immutable.
 // transactions/{orderId}: immutable sale with items, totalCents, customerName, paymentMethod
 //   and createdAt. A sale exists only when the order is both paid and completed.
 // inventory_logs/{eventId}: immutable productId, orderId (empty for a manual stock event),
@@ -272,12 +272,13 @@ service cloud.firestore {
 
     function isValidDelivery(d, order) {
       return d.keys().hasOnly(['assignedTo', 'status', 'customerName', 'customerPhone', 'customerAddress',
-                               'items', 'totalCents', 'paymentStatus', 'notes', 'createdAt', 'updatedAt']) &&
+                               'items', 'totalCents', 'paymentStatus', 'notes', 'createdAt', 'updatedAt', 'online']) &&
         isEventTimestamp(d) && deliveryMatchesOrder(d, order);
     }
 
     function deliveryMatchesOrder(delivery, order) {
       return order.type == 'DELIVERY' && order.assignedTo != '' &&
+        delivery.get('online', order.get('online', false)) == order.get('online', false) &&
         delivery.assignedTo == order.assignedTo && delivery.status == order.status &&
         delivery.customerName == order.customerName && delivery.customerPhone == order.customerPhone &&
         delivery.customerAddress == order.customerAddress && delivery.items == order.items &&
@@ -377,30 +378,46 @@ service cloud.firestore {
       return product.lastStockLogId == logId && product.updatedAt == request.time;
     }
 
-    // One user action changes one mutable domain field. Delivery and sale mirrors
-    // must be written together with their order event.
+    function isOnlineDelivery(order) {
+      return order.type == 'DELIVERY' && order.get('online', false) == true;
+    }
+
+    // Delivery and sale mirrors must be written together with their order event.
     function validStatusChange(before, after) {
       return (before.status == 'PENDING' && after.status == 'PROCESSING') ||
         (before.status == 'PROCESSING' && after.status == 'READY_FOR_PICKUP' && after.type == 'PICKUP') ||
         (before.status in ['PENDING', 'PROCESSING'] && after.status == 'OUT_FOR_DELIVERY' &&
           after.type == 'DELIVERY' && after.assignedTo != '') ||
         (after.status == 'COMPLETED' &&
-          (before.status in ['READY_FOR_PICKUP', 'OUT_FOR_DELIVERY'] ||
+          (before.status == 'READY_FOR_PICKUP' ||
+            (before.status == 'OUT_FOR_DELIVERY' && !isOnlineDelivery(before)) ||
+            (before.status == 'RECEIVED' && isOnlineDelivery(before)) ||
             (after.type == 'WALK_IN' && before.status in ['PENDING', 'PROCESSING']))) ||
         (after.status == 'CANCELLED' && before.paymentStatus == 'UNPAID' &&
           before.status in ['PENDING', 'PROCESSING', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY']);
     }
 
     function validCourierStatusChange(before, after) {
-      return isOwner(before.assignedTo) &&
-        ((before.status in ['PENDING', 'PROCESSING'] && after.status == 'OUT_FOR_DELIVERY') ||
-          (before.status == 'OUT_FOR_DELIVERY' && after.status == 'COMPLETED'));
+      return before.type == 'DELIVERY' && isOwner(before.assignedTo) &&
+        (after.status == 'OUT_FOR_DELIVERY' || after.status == 'COMPLETED');
+    }
+
+    function validOperatorStatusChange(before, after) {
+      return !isOnlineDelivery(before) ||
+        !(after.status in ['OUT_FOR_DELIVERY', 'COMPLETED']);
+    }
+
+    function validReceipt(before, after) {
+      return isOnlineDelivery(before) && before.assignedTo != '' &&
+        before.status == 'OUT_FOR_DELIVERY' && after.status == 'RECEIVED' &&
+        isOwner(before.customerId) && isCustomer();
     }
 
     function validAssignment(before, after) {
       let courier = getAfter(userPath(after.assignedTo)).data;
       return after.type == 'DELIVERY' && before.status in ['PENDING', 'PROCESSING'] &&
-        after.assignedTo != before.assignedTo && courier.active == true && courier.role == 'DELIVERY';
+        (after.status == before.status || (before.status == 'PENDING' && after.status == 'PROCESSING')) &&
+        after.assignedTo != before.assignedTo && isActiveCourier(courier);
     }
 
     // The transition allowlists in canChangeOrder preserve the immutable order
@@ -411,11 +428,14 @@ service cloud.firestore {
     }
 
     function canChangeOrder(before, after) {
-      return (changedOnly(['status', 'updatedAt']) && validStatusChange(before, after) &&
-          (isOperator() || (isCourier() && validCourierStatusChange(before, after)))) ||
+      return (changedOnly(['status', 'updatedAt']) &&
+          (validReceipt(before, after) ||
+            (validStatusChange(before, after) &&
+              ((isOperator() && validOperatorStatusChange(before, after)) ||
+                (isCourier() && validCourierStatusChange(before, after)))))) ||
         (changedOnly(['paymentStatus', 'updatedAt']) && before.status != 'CANCELLED' &&
           before.paymentStatus == 'UNPAID' && after.paymentStatus == 'PAID' && isOperator()) ||
-        (changedOnly(['assignedTo', 'updatedAt']) && isId(after.assignedTo) &&
+        (changedOnly(['assignedTo', 'status', 'updatedAt']) && isId(after.assignedTo) &&
           isOperator() && validAssignment(before, after));
     }
 
@@ -504,6 +524,7 @@ service cloud.firestore {
       allow create: if isAuthenticated() && isId(id) && request.resource.data.createdAt == request.time &&
         isValidDelivery(request.resource.data, getAfter(orderPath(id)).data);
       allow update: if isAuthenticated() && uidNotModified('createdAt') &&
+        (!('online' in resource.data) || uidNotModified('online')) &&
         isValidDelivery(request.resource.data, getAfter(orderPath(id)).data);
     }
 
